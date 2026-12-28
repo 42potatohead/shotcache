@@ -1,0 +1,33 @@
+name: Publish ShotCache alpha to PyPI
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/shotcache/0.1.0a1/
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download and verify the reviewed GitHub release artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh release download v0.1.0a1 --repo "$GITHUB_REPOSITORY" --dir dist \
+            --pattern 'shotcache-0.1.0a1-py3-none-any.whl' \
+            --pattern 'shotcache-0.1.0a1.tar.gz'
+          cd dist
+          sha256sum --check --strict <<'CHECKSUMS'
+          11ffacfc0bd1503d0749df57e64259e0e8dc34b227d66e8fddd424e25df4396a  shotcache-0.1.0a1-py3-none-any.whl
+          0ff7540f97143be0c6abf5a0b9c6683f52819b436bf6ca9ea5f1bac7e3eb7532  shotcache-0.1.0a1.tar.gz
+          CHECKSUMS
+      - name: Publish using PyPI Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
