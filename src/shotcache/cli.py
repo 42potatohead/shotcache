@@ -51,9 +51,36 @@ def main(argv: list[str] | None = None) -> int:
     export.add_argument("-f", "--file", type=Path, default=Path("shotcache.json"), help="manifest file")
     export.add_argument("reference", metavar="NODE:OUTPUT", help="node and output label")
     export.add_argument("destination", type=Path, help="new filename outside the cache")
+    for verb, help_text in (("cache-info", "show cache storage usage without building"),
+                            ("prune-quarantine", "preview removal of quarantined corrupt cache objects")):
+        cmd = sub.add_parser(verb, help=help_text)
+        cmd.add_argument("-f", "--file", type=Path, default=Path("shotcache.json"), help="manifest file")
+        cmd.add_argument("--json", action="store_true", help="machine-readable result")
+        if verb == "prune-quarantine":
+            cmd.add_argument("--apply", action="store_true", help="actually remove safe quarantined objects")
     args = parser.parse_args(argv)
     try:
         project = load_project(args.file)
+        if args.command in {"cache-info", "prune-quarantine"}:
+            cache = Cache(project.root)
+            if args.command == "cache-info":
+                result = cache.inventory()
+                if args.json:
+                    print(json.dumps(result, indent=2))
+                else:
+                    for label, group in result.items():
+                        print(f"{label:<12} {group['entries']:>6} entries, {group['bytes']:>12,} bytes"
+                              f" ({group['unsafe']} unsafe files/links skipped)")
+            else:
+                result = cache.prune_quarantine(apply=args.apply)
+                if args.json:
+                    print(json.dumps(result, indent=2))
+                else:
+                    prefix = "Removed" if args.apply else "Would remove"
+                    print(f"{prefix} {len(result['entries'])} quarantined objects ({result['bytes']:,} bytes).")
+                    if not args.apply:
+                        print("Dry run only; use --apply to confirm. Live objects, pending jobs and staging are untouched.")
+            return 0
         if args.command == "export":
             print(export_artifact(project, args.reference, args.destination))
             return 0

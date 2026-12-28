@@ -10,7 +10,7 @@ from typing import Any
 
 from .actions import execute, tool_identity
 from .model import Node, Project, ShotCacheError, require
-from .storage import Cache, atomic_json, digest, digest_file, safe_file
+from .storage import Cache, atomic_json, digest, digest_file, safe_file, unsafe_link
 
 CACHE_SCHEMA = 1
 
@@ -255,7 +255,7 @@ def run(project: Project, targets: list[str] | None = None, *, allow_commands: b
                         hashes = cache.commit(node, key, stage)
                         cache.clear_pending(node_id, key=key)
                     finally:
-                        if stage.exists() and not stage.is_symlink():
+                        if stage.exists() and not unsafe_link(stage):
                             shutil.rmtree(stage)
                     current.update(status="BUILT", reason=reason)
                 available[node_id] = result_entry(node, key, hashes)

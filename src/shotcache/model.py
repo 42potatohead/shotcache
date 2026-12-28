@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -67,8 +68,27 @@ def strict_json(text: str) -> Any:
     def bad_constant(_: str) -> Any:
         raise ShotCacheError("JSON must not contain NaN or Infinity.")
     try:
-        return json.loads(text, object_pairs_hook=unique_pairs, parse_constant=bad_constant)
-    except (ValueError, UnicodeError) as exc:
+        def finite_float(value: str) -> float:
+            result = float(value)
+            require(math.isfinite(result), "JSON must not contain non-finite numbers.")
+            return result
+
+        result = json.loads(text, object_pairs_hook=unique_pairs, parse_constant=bad_constant,
+                            parse_float=finite_float)
+        # JSON accepts escaped lone UTF-16 surrogates, which cannot be encoded
+        # into the UTF-8 canonical representation used for cache keys.
+        stack = [result]
+        while stack:
+            item = stack.pop()
+            if isinstance(item, str):
+                item.encode("utf-8")
+            elif isinstance(item, dict):
+                stack.extend(item.keys())
+                stack.extend(item.values())
+            elif isinstance(item, list):
+                stack.extend(item)
+        return result
+    except (ValueError, UnicodeError, RecursionError) as exc:
         raise ShotCacheError(f"Invalid JSON: {exc}") from exc
 
 
@@ -132,6 +152,7 @@ def _validate_action(node: Node) -> None:
     action = node.action
     require(isinstance(action, dict), f"{node.id}: action must be an object.")
     kind = action.get("type")
+    require(isinstance(kind, str), f"{node.id}: action type must be a string.")
     label = f"{node.id} action"
     if kind == "ffmpeg.color":
         object_fields(action, {"type", "color", "width", "height", "fps", "seconds"}, set(), label)

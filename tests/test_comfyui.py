@@ -45,7 +45,18 @@ class Handler(BaseHTTPRequestHandler):
                 "9": {"images": [{"filename": "sample.png", "subfolder": "", "type": "output"}]}}}}
             self._body(json.dumps(result).encode())
         elif path.startswith("/view?"):
-            self._body(b"fixture-image-bytes")
+            if self.server.mode == "truncated":
+                self.send_response(200)
+                self.send_header("Content-Length", "1000")
+                self.end_headers()
+                self.wfile.write(b"partial")
+            elif self.server.mode == "broken-chunk":
+                self.send_response(200)
+                self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+                self.wfile.write(b"20\r\npartial")
+            else:
+                self._body(b"fixture-image-bytes")
         else:
             self._body(b"not found", code=404)
 
@@ -166,6 +177,24 @@ class ComfyTest(unittest.TestCase):
         with self.assertRaisesRegex(ShotCacheError, "selected node"):
             run(p, allow_comfyui=True, resume_pending=["unknown"])
         self.assertEqual(self.server.posts, 0)
+
+    def test_partial_download_is_never_committed_and_can_resume(self):
+        for mode in ("truncated", "broken-chunk"):
+            with self.subTest(mode=mode):
+                self.spec["nodes"]["image"]["action"]["runtime"] = mode
+                self.server.mode = mode
+                p = self.project()
+                count = self.server.posts
+                report = run(p, allow_comfyui=True)
+                self.assertEqual(report["status"], "failed")
+                self.assertEqual(plan(p)[0]["status"], "BLOCKED")
+                self.assertEqual(self.server.posts, count + 1)
+                self.server.mode = "success"
+                report = run(p, allow_comfyui=True, resume_pending=["image"])
+                self.assertEqual(report["status"], "success")
+                self.assertEqual(self.server.posts, count + 1)
+                self.assertEqual((self.root / report["nodes"][0]["outputs"]["image"]).read_bytes(),
+                                 b"fixture-image-bytes")
 
     def test_modern_api_prefix(self):
         self.spec["nodes"]["image"]["action"]["endpoint"] += "/api"

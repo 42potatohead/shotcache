@@ -4,15 +4,15 @@
 
 **Build only the media that changed.**
 
-ShotCache is an experimental, local-first build tool for creative media and AI
+ShotCache is a local-first build tool for creative media and AI
 pipelines. Keep your existing generation tools. Define the artifacts they
 produce and how they depend on one another; ShotCache reuses verified outputs
 and rebuilds only what needs to change.
 
-**Status: alpha preview (0.1.0a1).** Development release, not a stable API.
-The package is not yet published on PyPI. The local FFmpeg path is exercised end to end. The
-optional ComfyUI adapter is tested against a real model-free CPU server and
-mocked recovery failures. Live GPU validation is pending.
+**Status:** The published alpha is [0.1.0a1 on PyPI](https://pypi.org/project/shotcache/0.1.0a1/).
+This branch prepares the first stable 0.1 release. The local FFmpeg path
+and model-free ComfyUI CPU recovery have been exercised end to end.
+Live GPU validation and the final platform matrix are release gates.
 
 ## See it work
 
@@ -34,8 +34,10 @@ no third-party Python runtime dependencies.
 ```sh
 python -m venv .venv
 # Activate .venv (Windows: .venv\Scripts\activate; macOS/Linux: source .venv/bin/activate)
-python -m pip install .
+# Install the currently published preview:
+python -m pip install --pre shotcache
 shotcache --version
+# From a checkout of this repository:
 python examples/ten-shots/demo.py demo-run
 ```
 
@@ -116,6 +118,22 @@ no-overwrite publication. The exported copy is independent of the cache.
 Modifying a cached artifact directly invalidates that cache object. Changing only the
 closing color rebuilds that shot and (when its output changes) the film. The
 unchanged establishing shot remains a cache hit.
+
+### Inspect and maintain your cache
+
+```sh
+shotcache cache-info             # entries and logical bytes by storage group
+shotcache cache-info --json      # includes per-entry counts
+shotcache prune-quarantine       # dry run; no deletion
+shotcache prune-quarantine --apply
+```
+
+Only recognized quarantined corrupt objects are eligible for removal.
+Live cache objects (including older recipes), pending remote jobs and
+abandoned staging directories are never pruned by this command. Links,
+special files and multi-linked files are excluded. Maintenance takes
+the same project lock as builds. Export important media before deleting
+anything manually.
 
 ### Turn keyframes and footage into compatible film clips
 
@@ -211,7 +229,7 @@ This example requires that the workflow already uses saved output node ID
 ```
 
 Use `shotcache run --allow-comfyui` to opt in to submitting a trusted local
-workflow. The prototype retrieves exactly one saved media file from that output
+workflow. The adapter retrieves exactly one saved media file from that output
 node; its extension must match the declared output. The workflow's referenced
 assets must already exist on the server. Change the runtime identifier when
 model files, custom nodes, or server settings change, and keep credentials out

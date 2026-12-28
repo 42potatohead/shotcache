@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.0 (release candidate, unpublished)
+
+- Reject incomplete ComfyUI transfers without committing a partial artifact.
+  Resume an acknowledged job without issuing a second submission.
+- Reject non-finite JSON numbers, invalid Unicode, malformed action types and
+  invalid report rows with user-facing errors.
+- Reject Windows reparse points and hardlinked cached artifacts.
+- Add cache-info (logical byte inventory) and dry-run quarantine pruning, with
+  explicit --apply and project locking. Committed outputs and pending work are
+  never removed.
+- Clarify installation, recovery and maintenance documentation.
+
 ## 0.1.0a1 (alpha preview)
 
 Initial local-first incremental build preview. The manifest and cache format
