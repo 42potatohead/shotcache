@@ -2,10 +2,12 @@ name: Tests
 on:
   push:
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   unit-tests:
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -22,15 +24,22 @@ jobs:
           python -m pip install build
           python -m build --wheel
           python -c "import glob, subprocess, sys; subprocess.check_call([sys.executable, '-m', 'pip', 'install', glob.glob('dist/*.whl')[0]])"
-      - name: Install FFmpeg on Linux
+      - name: Install FFmpeg on Linux if missing
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        timeout-minutes: 6
+        run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 update
+            sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 install -y ffmpeg
+          fi
       - name: Install FFmpeg on macOS if missing
         if: runner.os == 'macOS'
+        timeout-minutes: 10
         run: |
           if ! command -v ffmpeg || ! command -v ffprobe; then brew install ffmpeg; fi
       - name: Install FFmpeg on Windows if missing
         if: runner.os == 'Windows'
+        timeout-minutes: 10
         shell: powershell
         run: |
           if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe -ErrorAction SilentlyContinue)) {
