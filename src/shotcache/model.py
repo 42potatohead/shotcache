@@ -1,0 +1,236 @@
+"""Strict manifest parsing and DAG validation, with no execution."""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from typing import Any
+from urllib.parse import urlsplit
+
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}\Z")
+TOKEN = re.compile(r"\{(input|dep|output):([^{}]+)\}\Z")
+COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
+CACHE_DIR = ".shotcache"
+
+
+class ShotCacheError(Exception):
+    """Expected user-facing error."""
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise ShotCacheError(message)
+
+
+def name(value: Any, label: str) -> str:
+    require(isinstance(value, str) and NAME.fullmatch(value) is not None
+            and not PureWindowsPath(value).is_reserved(),
+            f"Invalid {label}: use letters, digits, hyphens or underscores.")
+    return value
+
+
+def relative(value: Any, label: str) -> str:
+    require(isinstance(value, str) and bool(value), f"Invalid {label}.")
+    path = PurePosixPath(value)
+    win = PureWindowsPath(value)
+    parts = value.split("/")
+    require(not path.is_absolute() and not win.drive and not win.root
+            and "\\" not in value and not any(p in ("", ".", "..") for p in parts)
+            and not any(ord(c) < 32 or c in '<>:"|?*' for c in value)
+            and not any(p.endswith((" ", ".")) or PureWindowsPath(p).is_reserved() for p in parts),
+            f"{label} must be a safe project-relative path.")
+    return value
+
+
+def object_fields(value: Any, required: set[str], optional: set[str], label: str) -> dict:
+    require(isinstance(value, dict), f"{label} must be an object.")
+    require(required <= value.keys(), f"{label} is missing: {', '.join(sorted(required - value.keys()))}.")
+    require(value.keys() <= required | optional, f"{label} has unknown fields: {', '.join(sorted(value.keys() - required - optional))}.")
+    return value
+
+
+def positive_number(value: Any, lower: float, upper: float, label: str, *, integer=False) -> None:
+    require(type(value) in ((int,) if integer else (int, float)) and lower <= value <= upper,
+            f"{label} must be between {lower} and {upper}.")
+
+
+def unique_pairs(pairs: list[tuple[str, Any]]) -> dict:
+    result = {}
+    for key, value in pairs:
+        require(key not in result, f"Duplicate JSON key: {key}.")
+        result[key] = value
+    return result
+
+
+def strict_json(text: str) -> Any:
+    def bad_constant(_: str) -> Any:
+        raise ShotCacheError("JSON must not contain NaN or Infinity.")
+    try:
+        return json.loads(text, object_pairs_hook=unique_pairs, parse_constant=bad_constant)
+    except (ValueError, UnicodeError) as exc:
+        raise ShotCacheError(f"Invalid JSON: {exc}") from exc
+
+
+@dataclass(frozen=True)
+class Node:
+    id: str
+    needs: tuple[str, ...]
+    inputs: dict[str, str]
+    outputs: dict[str, str]
+    action: dict
+
+
+@dataclass(frozen=True)
+class Project:
+    root: Path
+    manifest: Path
+    nodes: dict[str, Node]
+    order: tuple[str, ...]
+
+
+def _ref_parts(value: Any, node: Node) -> tuple[str, ...]:
+    require(isinstance(value, str), f"{node.id}: dependency reference must be a string.")
+    parts = value.split(":")
+    require(len(parts) == 2 and parts[0] in node.needs,
+            f"{node.id}: reference {value!r} must be node:output, with node declared in needs.")
+    name(parts[1], "dependency output")
+    return tuple(parts)
+
+
+def _validate_action(node: Node) -> None:
+    action = node.action
+    require(isinstance(action, dict), f"{node.id}: action must be an object.")
+    kind = action.get("type")
+    label = f"{node.id} action"
+    if kind == "ffmpeg.color":
+        object_fields(action, {"type", "color", "width", "height", "fps", "seconds"}, set(), label)
+        require(isinstance(action["color"], str) and COLOR.fullmatch(action["color"]) is not None,
+                f"{label}: color must be #RRGGBB.")
+        for dim in ("width", "height"):
+            positive_number(action[dim], 2, 4096, dim, integer=True)
+            require(action[dim] % 2 == 0, f"{label}: {dim} must be even.")
+        positive_number(action["fps"], 1, 120, "fps", integer=True)
+        positive_number(action["seconds"], .01, 120, "seconds")
+        require(action["seconds"] * action["fps"] >= 1, f"{label}: duration must span at least one frame.")
+        require(len(node.outputs) == 1 and next(iter(node.outputs.values())).lower().endswith(".mp4"),
+                f"{label}: exactly one .mp4 output required.")
+    elif kind == "ffmpeg.concat":
+        object_fields(action, {"type", "clips"}, set(), label)
+        require(isinstance(action["clips"], list) and 1 <= len(action["clips"]) <= 256,
+                f"{label}: clips must contain 1–256 dependency output references.")
+        for ref in action["clips"]:
+            _ref_parts(ref, node)
+        require(len(node.outputs) == 1 and next(iter(node.outputs.values())).lower().endswith(".mp4"),
+                f"{label}: exactly one .mp4 output required.")
+    elif kind == "command":
+        object_fields(action, {"type", "argv"}, {"timeout"}, label)
+        argv = action["argv"]
+        require(isinstance(argv, list) and bool(argv) and all(isinstance(arg, str) and "\x00" not in arg for arg in argv),
+                f"{label}: argv must be a nonempty array of strings.")
+        require(not TOKEN.fullmatch(argv[0]) and bool(argv[0]), f"{label}: argv[0] must name an executable.")
+        # A local program can perform arbitrary actions. It is opt-in at run time.
+        for arg in argv[1:]:
+            match = TOKEN.fullmatch(arg)
+            if not match:
+                continue
+            key, value = match.groups()
+            if key == "dep":
+                _ref_parts(value, node)
+            else:
+                require(value in (node.inputs if key == "input" else node.outputs),
+                        f"{label}: unknown {key} reference {value!r}.")
+        if "timeout" in action:
+            positive_number(action["timeout"], 1, 86400, "timeout")
+    elif kind == "comfyui":
+        object_fields(action, {"type", "endpoint", "workflow", "output_node", "runtime"}, {"timeout"}, label)
+        require(isinstance(action["endpoint"], str), f"{label}: endpoint must be an HTTP loopback origin.")
+        try:
+            endpoint = urlsplit(action["endpoint"])
+            port = endpoint.port
+        except ValueError as exc:
+            raise ShotCacheError(f"{label}: invalid endpoint.") from exc
+        require(endpoint.scheme == "http" and endpoint.hostname in {"127.0.0.1", "::1"}
+                and port is not None and not endpoint.username and not endpoint.password
+                and endpoint.path in ("", "/") and not endpoint.query and not endpoint.fragment,
+                f"{label}: endpoint must be http://127.0.0.1:PORT or http://[::1]:PORT.")
+        require(isinstance(action["workflow"], str) and action["workflow"] in node.inputs,
+                f"{label}: workflow must name a declared input JSON file.")
+        require(isinstance(action["output_node"], str) and bool(action["output_node"]),
+                f"{label}: output_node must identify an API-format output node.")
+        require(isinstance(action["runtime"], str) and bool(action["runtime"].strip()),
+                f"{label}: runtime must pin the server/model environment; never use credentials.")
+        require(len(node.outputs) == 1, f"{label}: exactly one output required.")
+        if "timeout" in action:
+            positive_number(action["timeout"], 1, 86400, "timeout")
+    else:
+        raise ShotCacheError(f"{label}: unsupported type {kind!r}.")
+
+
+def load_project(manifest: Path) -> Project:
+    manifest = manifest.resolve()
+    try:
+        data = strict_json(manifest.read_text(encoding="utf-8"))
+    except UnicodeError as exc:
+        raise ShotCacheError("Manifest is not UTF-8 JSON.") from exc
+    except OSError as exc:
+        raise ShotCacheError(f"Cannot read manifest: {manifest.name}: {exc.strerror}") from exc
+    object_fields(data, {"version", "nodes"}, set(), "manifest")
+    require(type(data["version"]) is int and data["version"] == 1, "Unsupported manifest version.")
+    require(isinstance(data["nodes"], dict) and bool(data["nodes"]), "nodes must be a nonempty object.")
+    require(len(data["nodes"]) <= 10000, "Too many nodes (maximum 10,000).")
+    nodes = {}
+    require(len({key.casefold() for key in data["nodes"]}) == len(data["nodes"]), "Case-insensitive duplicate node names.")
+    for node_id, spec in data["nodes"].items():
+        name(node_id, "node name")
+        object_fields(spec, {"action", "outputs"}, {"needs", "inputs"}, node_id)
+        needs = spec.get("needs", [])
+        require(isinstance(needs, list) and all(isinstance(n, str) for n in needs),
+                f"{node_id}: needs must be an array of node names.")
+        require(len(set(needs)) == len(needs), f"{node_id}: duplicate needs entries.")
+        for n in needs:
+            name(n, "dependency name")
+        inputs = spec.get("inputs", {})
+        outputs = spec["outputs"]
+        require(isinstance(inputs, dict), f"{node_id}: inputs must be an object.")
+        require(isinstance(outputs, dict) and bool(outputs), f"{node_id}: outputs must be a nonempty object.")
+        require(len({key.casefold() for key in inputs}) == len(inputs), f"{node_id}: duplicate input names.")
+        for key, value in inputs.items():
+            name(key, "input name")
+            relative(value, "input path")
+            require(value.split("/")[0].casefold() != CACHE_DIR.casefold(),
+                    f"{node_id}: use a dependency reference rather than a cache path.")
+        for key, value in outputs.items():
+            name(key, "output name")
+            relative(value, "output filename")
+            require("/" not in value, f"{node_id}: outputs must have simple filenames.")
+        require(len({key.casefold() for key in outputs}) == len(outputs), f"{node_id}: duplicate output names.")
+        require(len({v.casefold() for v in outputs.values()}) == len(outputs),
+                f"{node_id}: duplicate output filenames.")
+        n = Node(node_id, tuple(sorted(needs)), inputs, outputs, spec["action"])
+        _validate_action(n)
+        nodes[node_id] = n
+
+    # Deterministic topological order (independent of JSON mapping order).
+    import graphlib
+
+    for node in nodes.values():
+        for dep in node.needs:
+            require(dep in nodes, f"{node.id}: missing dependency {dep}.")
+        action = node.action
+        refs = []
+        if action["type"] == "ffmpeg.concat":
+            refs = action["clips"]
+        elif action["type"] == "command":
+            refs = [m.group(2) for arg in action["argv"][1:]
+                    if (m := TOKEN.fullmatch(arg)) and m.group(1) == "dep"]
+        for ref in refs:
+            dep, output = _ref_parts(ref, node)
+            require(output in nodes[dep].outputs, f"{node.id}: {ref} refers to an unknown output.")
+    try:
+        order = tuple(graphlib.TopologicalSorter(
+            {node_id: nodes[node_id].needs for node_id in sorted(nodes)}
+        ).static_order())
+    except graphlib.CycleError as exc:
+        raise ShotCacheError(f"Dependency cycle: {' -> '.join(exc.args[1])}") from exc
+    return Project(manifest.parent, manifest, nodes, order)

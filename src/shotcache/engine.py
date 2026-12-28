@@ -1,0 +1,209 @@
+"""DAG planning, selective execution, atomic artifact publication and reporting."""
+from __future__ import annotations
+
+import shutil
+import time
+from pathlib import Path
+from typing import Any
+
+from .actions import execute, tool_identity
+from .model import Node, Project, ShotCacheError, require
+from .storage import Cache, atomic_json, digest, digest_file, safe_file
+
+CACHE_SCHEMA = 1
+
+
+def key_for(node: Node, inputs: dict[str, str], deps: dict[str, dict], identity: str | None) -> str:
+    # Hash only declared recipe and input/dependency content, not incidental order or absolute paths.
+    return digest({
+        "schema": CACHE_SCHEMA, "action": node.action, "inputs": {
+            k: {"path": node.inputs[k], "hash": value} for k, value in inputs.items()
+        }, "outputs": node.outputs, "needs": {
+            dep_id: {"files": dep["files"], "hashes": dep["hashes"]}
+            for dep_id, dep in deps.items()
+        }, "tool": identity,
+    })
+
+
+def fingerprints(node: Node, inputs: dict[str, str], deps: dict[str, dict], identity: str | None) -> dict[str, str]:
+    return {
+        "recipe": digest({"action": node.action, "outputs": node.outputs, "needs": node.needs}),
+        "inputs": digest({k: {"path": node.inputs[k], "hash": value} for k, value in inputs.items()}),
+        "dependencies": digest({k: {"hashes": v["hashes"], "files": v["files"]} for k, v in deps.items()}),
+        "executable": digest(identity),
+    }
+
+
+def previous_rows(cache: Cache) -> dict:
+    try:
+        return {r["node"]: r for r in cache.load_report()["nodes"] if isinstance(r, dict) and "node" in r}
+    except (ShotCacheError, OSError, TypeError):
+        return {}
+
+
+def explain_miss(reason: str, current: dict[str, str], prior: dict | None) -> str:
+    before = prior.get("fingerprints") if prior else None
+    if isinstance(before, dict):
+        changes = [f"{field} changed" for field in current if before.get(field) != current[field]]
+        if changes:
+            return reason + "; " + ", ".join(changes)
+    return reason
+
+
+def input_hashes(project: Project, node: Node) -> tuple[dict[str, Path], dict[str, str]]:
+    paths = {label: safe_file(project.root, value) for label, value in node.inputs.items()}
+    return paths, {label: digest_file(path) for label, path in paths.items()}
+
+
+def result_entry(node: Node, key: str, hashes: dict[str, str]) -> dict:
+    return {"key": key, "files": node.outputs, "hashes": hashes}
+
+
+def node_selection(project: Project, targets: list[str] | None) -> list[str]:
+    if not targets:
+        return list(project.order)
+    selected = set()
+    stack = list(targets)
+    while stack:
+        target = stack.pop()
+        require(target in project.nodes, f"Unknown target: {target}.")
+        if target in selected:
+            continue
+        selected.add(target)
+        stack.extend(project.nodes[target].needs)
+    return [n for n in project.order if n in selected]
+
+
+def plan(project: Project, targets: list[str] | None = None) -> list[dict]:
+    cache = Cache(project.root)
+    available: dict[str, dict] = {}
+    previous = previous_rows(cache)
+    rows = []
+    for node_id in node_selection(project, targets):
+        node = project.nodes[node_id]
+        _, inputs = input_hashes(project, node)
+        identity = tool_identity(node)
+        unresolved = [n for n in node.needs if n not in available]
+        if unresolved:
+            rows.append({"node": node_id, "status": "WAIT", "reason": "depends on rebuilt output: " + ", ".join(unresolved)})
+            continue
+        deps = {n: available[n] for n in node.needs}
+        key = key_for(node, inputs, deps, identity)
+        fingerprints_now = fingerprints(node, inputs, deps, identity)
+        hashes, reason = cache.inspect(node, key)
+        if hashes is not None:
+            available[node_id] = result_entry(node, key, hashes)
+            status = "HIT"
+        elif node.action["type"] == "comfyui" and cache.read_pending(node_id):
+            status = "BLOCKED"
+            reason = "unfinished ComfyUI submission; inspect server before explicitly retrying"
+        else:
+            status = "BUILD"
+            reason = explain_miss(reason, fingerprints_now, previous.get(node_id))
+        rows.append({"node": node_id, "status": status, "key": key, "reason": reason})
+    return rows
+
+
+def _snapshot(path: Path, target: Path, expected: str) -> Path:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(path, target)
+    require(digest_file(target) == expected, "Input changed while preparing action; rerun after stabilizing inputs.")
+    return target
+
+
+def run(project: Project, targets: list[str] | None = None, *, allow_commands: bool = False,
+        allow_comfyui: bool = False, retry_ambiguous: list[str] | None = None) -> dict:
+    selected = node_selection(project, targets)
+    retry = set(retry_ambiguous or [])
+    require(retry <= set(selected), "--retry-ambiguous must refer to a selected node.")
+    require(all(project.nodes[n].action["type"] == "comfyui" for n in retry),
+            "--retry-ambiguous is only for ComfyUI nodes.")
+    require(not retry or allow_comfyui, "--retry-ambiguous requires --allow-comfyui.")
+    # Require opt-in even on cache hits to prevent a manifest from silently changing
+    # its execution policy when a later stage is invalidated.
+    for node_id in selected:
+        kind = project.nodes[node_id].action["type"]
+        require(kind != "command" or allow_commands, f"{node_id}: command actions require --allow-commands.")
+        require(kind != "comfyui" or allow_comfyui, f"{node_id}: ComfyUI actions require --allow-comfyui.")
+    cache = Cache(project.root, create=True)
+    started = time.monotonic()
+    report: dict[str, Any] = {"schema": 1, "status": "running", "nodes": [],
+                              "elapsed_seconds": 0, "selected": selected}
+    available = {}
+    with cache.lock():
+        previous = previous_rows(cache)
+        atomic_json(cache.report, report)
+        current: dict | None = None
+        try:
+            for node_id in selected:
+                node = project.nodes[node_id]
+                tick = time.monotonic()
+                current = {"node": node_id, "status": "running"}
+                report["nodes"].append(current)
+                atomic_json(cache.report, report)
+                paths, inputs = input_hashes(project, node)
+                deps = {n: available[n] for n in node.needs}
+                identity = tool_identity(node)
+                key = key_for(node, inputs, deps, identity)
+                current["key"] = key
+                current["fingerprints"] = fingerprints(node, inputs, deps, identity)
+                hashes, reason = cache.inspect(node, key)
+                if hashes is not None:
+                    if cache.read_pending(node_id):
+                        cache.clear_pending(node_id, key=key)
+                    current.update(status="HIT", reason=reason)
+                else:
+                    reason = explain_miss(reason, current["fingerprints"], previous.get(node_id))
+                    if node.action["type"] == "comfyui" and cache.read_pending(node_id):
+                        require(node_id in retry,
+                                f"{node_id}: unresolved ComfyUI submission. Inspect server queue/history, then "
+                                f"use --retry-ambiguous {node_id} only if safe to submit again.")
+                    stage = cache.start_stage()
+                    try:
+                        artifact_dir = stage / "artifacts"
+                        artifact_dir.mkdir()
+                        (stage / "work").mkdir()
+                        snapshot_inputs = {
+                            k: _snapshot(path, stage / "inputs" / "files" / k / path.name, inputs[k])
+                            for k, path in paths.items()
+                        }
+                        # Copy dependency bytes into staging; a user command cannot accidentally mutate committed objects
+                        # through a dependency placeholder. This trades disk I/O for integrity in the prototype.
+                        snapshot_deps = {}
+                        for dep_id, dep in deps.items():
+                            for label, filename in dep["files"].items():
+                                source = cache.artifact(dep["key"], filename)
+                                ref = f"{dep_id}:{label}"
+                                snapshot_deps[ref] = _snapshot(
+                                    source, stage / "inputs" / "deps" / dep_id / filename, dep["hashes"][label])
+                        output_paths = {k: artifact_dir / filename for k, filename in node.outputs.items()}
+                        execute(node, stage=stage, inputs=snapshot_inputs, deps=snapshot_deps, outputs=output_paths,
+                                allow_commands=allow_commands, allow_comfyui=allow_comfyui,
+                                mark_submission=lambda client_id, prompt_id: cache.mark_pending(
+                                    key, node_id, client_id, prompt_id))
+                        hashes = cache.commit(node, key, stage)
+                        cache.clear_pending(node_id, key=key)
+                    finally:
+                        if stage.exists() and not stage.is_symlink():
+                            shutil.rmtree(stage)
+                    current.update(status="BUILT", reason=reason)
+                available[node_id] = result_entry(node, key, hashes)
+                current["outputs"] = {label: str(cache.artifact(key, filename).relative_to(project.root))
+                                      for label, filename in node.outputs.items()}
+                current["hashes"] = hashes
+                current["seconds"] = round(time.monotonic() - tick, 6)
+                report["elapsed_seconds"] = round(time.monotonic() - started, 6)
+                atomic_json(cache.report, report)
+                current = None
+            report["status"] = "success"
+        except (ShotCacheError, OSError, KeyboardInterrupt) as exc:
+            report["status"] = "interrupted" if isinstance(exc, KeyboardInterrupt) else "failed"
+            message = ("Interrupted." if isinstance(exc, KeyboardInterrupt) else
+                       str(exc) if isinstance(exc, ShotCacheError) else f"Filesystem error: {exc.strerror}.")
+            if current is not None:
+                current.update(status="FAILED", reason=message, seconds=round(time.monotonic() - tick, 6))
+            report["error"] = message
+        finally:
+            report["elapsed_seconds"] = round(time.monotonic() - started, 6)
+            atomic_json(cache.report, report)
+    return report
