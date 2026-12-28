@@ -306,6 +306,112 @@ class ProjectTest(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires FFmpeg and ffprobe")
 class MediaTest(unittest.TestCase):
+    def test_still_and_normalize_from_real_media(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                            "color=c=red:s=64x96", "-frames:v", "1", "-threads", "1",
+                            str(root / "portrait.png")], check=True)
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                            "color=c=blue:s=64x96:r=8:d=1", "-c:v", "libx264",
+                            "-threads", "1", str(root / "original.mp4")], check=True)
+            manifest = root / "shotcache.json"
+            nodes = {
+                "portrait": {"inputs": {"image": "portrait.png"}, "outputs": {"clip": "portrait.mp4"},
+                             "action": {"type": "ffmpeg.still", "source": {"input": "image"},
+                                        "width": 96, "height": 64, "fps": 12, "seconds": 1}},
+                "original": {"inputs": {"video": "original.mp4"}, "outputs": {"clip": "format.mp4"},
+                             "action": {"type": "ffmpeg.normalize", "source": {"input": "video"},
+                                        "width": 96, "height": 64, "fps": 12}},
+                "assembly": {"needs": ["portrait", "original"], "outputs": {"film": "film.mp4"},
+                             "action": {"type": "ffmpeg.concat", "clips": ["portrait:clip", "original:clip"]}}}
+            manifest.write_text(json.dumps({"version": 1, "nodes": nodes}))
+            project = load_project(manifest)
+            report = run(project)
+            self.assertEqual(report["status"], "success", report)
+            target = root / report["nodes"][-1]["outputs"]["film"]
+            data = subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(target)],
+                                  capture_output=True, text=True, check=True)
+            stream = json.loads(data.stdout)["streams"][0]
+            self.assertEqual((stream["width"], stream["height"]), (96, 64))
+            self.assertEqual(int(stream["nb_frames"]), 24)
+            self.assertEqual(float(stream["duration"]), 2.0)
+            self.assertEqual([n["status"] for n in run(project)["nodes"]], ["HIT"] * 3)
+            # Changing only the still does not rebuild the other original clip.
+            nodes["portrait"]["action"]["seconds"] = 2
+            manifest.write_text(json.dumps({"version": 1, "nodes": nodes}))
+            statuses = {n["node"]: n["status"] for n in run(load_project(manifest))["nodes"]}
+            self.assertEqual(statuses, {"original": "HIT", "portrait": "BUILT", "assembly": "BUILT"})
+
+    def test_normalize_anamorphic_clip_preserves_display_aspect(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                            "color=c=red:s=64x64:r=12:d=1", "-vf", "setsar=2",
+                            "-c:v", "libx264", "-threads", "1", str(root / "wide.mp4")], check=True)
+            manifest = root / "shotcache.json"
+            manifest.write_text(json.dumps({"version": 1, "nodes": {
+                "wide": {"inputs": {"video": "wide.mp4"}, "outputs": {"clip": "square.mp4"},
+                         "action": {"type": "ffmpeg.normalize", "source": {"input": "video"},
+                                    "width": 64, "height": 64, "fps": 12}}}}))
+            report = run(load_project(manifest))
+            self.assertEqual(report["status"], "success", report)
+            target = root / report["nodes"][0]["outputs"]["clip"]
+            pixels = subprocess.run(["ffmpeg", "-v", "error", "-i", str(target),
+                                     "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24",
+                                     "-threads", "1", "pipe:1"], capture_output=True, check=True).stdout
+            def pixel(x, y):
+                offset = (y * 64 + x) * 3
+                return pixels[offset:offset + 3]
+            # A 2:1 red source in a square canvas must have black top/bottom
+            # bars; interpreting its storage dimensions as square would not.
+            self.assertLess(max(pixel(32, 4)), 15)
+            self.assertGreater(pixel(32, 32)[0], 220)
+            self.assertLess(max(pixel(32, 59)), 15)
+
+    def test_concat_rejects_incompatible_size_and_rate_before_commit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / "shotcache.json"
+            base = {"type": "ffmpeg.color", "color": "#123456",
+                    "width": 64, "height": 64, "fps": 12, "seconds": 1}
+            for changed in ({"width": 96}, {"fps": 8}):
+                nodes = {
+                    "a": {"outputs": {"clip": "a.mp4"}, "action": base},
+                    "b": {"outputs": {"clip": "b.mp4"}, "action": dict(base, **changed)},
+                    "join": {"needs": ["a", "b"], "outputs": {"result": "join.mp4"},
+                             "action": {"type": "ffmpeg.concat", "clips": ["a:clip", "b:clip"]}}}
+                manifest.write_text(json.dumps({"version": 1, "nodes": nodes}))
+                report = run(load_project(manifest))
+                self.assertEqual(report["status"], "failed", report)
+                self.assertIn("incompatible clip geometry or frame rate", report["error"])
+                self.assertFalse((root / ".shotcache/objects" / report["nodes"][-1]["key"]).exists())
+
+    def test_still_from_dependency_and_format_validation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            script = root / "copy.py"
+            script.write_text("import shutil,sys; shutil.copyfile(sys.argv[1],sys.argv[2])")
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                            "color=c=green:s=64x64", "-frames:v", "1", "-threads", "1",
+                            str(root / "image.png")], check=True)
+            manifest = root / "shotcache.json"
+            nodes = {
+                "image": {"inputs": {"script": "copy.py", "image": "image.png"},
+                          "outputs": {"frame": "image.png"},
+                          "action": {"type": "command", "argv": [sys.executable,
+                                     "{input:script}", "{input:image}", "{output:frame}"]}},
+                "video": {"needs": ["image"], "outputs": {"clip": "video.mp4"},
+                          "action": {"type": "ffmpeg.still", "source": {"dependency": "image:frame"},
+                                     "width": 64, "height": 64, "fps": 12, "seconds": 1}}}
+            manifest.write_text(json.dumps({"version": 1, "nodes": nodes}))
+            report = run(load_project(manifest), allow_commands=True)
+            self.assertEqual(report["status"], "success", report)
+            nodes["image"]["outputs"]["frame"] = "image.txt"
+            manifest.write_text(json.dumps({"version": 1, "nodes": nodes}))
+            with self.assertRaisesRegex(ShotCacheError, "unsupported source format"):
+                load_project(manifest)
+
     def test_real_ffmpeg_cli_ten_shots(self):
         script = Path(__file__).parents[1] / "examples" / "ten-shots" / "demo.py"
         with tempfile.TemporaryDirectory() as tmp:

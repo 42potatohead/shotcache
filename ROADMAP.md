@@ -11,8 +11,8 @@ not another editor or a hosted generation service.
 - [x] Real FFmpeg demo and mock-tested opt-in ComfyUI adapter.
 - [x] Explicit, verified artifact export without rerunning actions.
 - [ ] Validate installed wheel and platform matrix (Linux, Windows, macOS).
-- [ ] Add practical image/video transforms, reject incompatible concatenation
-  inputs before writing a result.
+- [x] Practical still-to-video and MP4 normalization actions; reject incompatible
+  concatenation inputs with a metadata preflight.
 - [ ] Document a real ComfyUI + FFmpeg workflow and validate it on a live
   local GPU; retain a CPU-only smoke test for CI.
 - [ ] Publish a tagged pre-release after checking package-name availability,
@@ -25,8 +25,10 @@ limitations. Do not imply GPU validation until a real run is recorded.
 
 ## v0.2: reliable expensive jobs
 
-- [ ] Resume a previously acknowledged ComfyUI prompt by ID without submitting
-  a duplicate; distinguish pending, failed, lost and downloaded jobs.
+- [x] Explicit collection of a previously acknowledged ComfyUI prompt with
+  the same recipe key, without duplicate submission (mock-tested).
+- [ ] Distinguish running, failed and lost server jobs in a richer report;
+  test acknowledged recovery on a live server.
 - [ ] Explicit cache usage report with byte counts; dry-run, then opt-in
   cleanup under the project lock. Never delete pending work or active outputs.
 - [ ] Human-readable reasons for cache hits/misses and portable HTML report.

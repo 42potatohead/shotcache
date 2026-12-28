@@ -67,10 +67,13 @@ JSON, not editor export JSON. It submits at most once per execution attempt,
 polls job history, and downloads one selected saved output. The local server may
 itself execute arbitrary custom nodes, including ones that call paid services.
 Use only trusted servers and workflows. Before POST, a pending marker is written
-atomically, and updated with the prompt ID if acknowledged. If a submission or collection is interrupted or fails, subsequent
-runs block that node even if the recipe changes. Inspect server queue/history
-before deliberately accepting duplicate-execution risk with
-`--retry-ambiguous NODE`. No automatic paid-service retry.
+atomically, and updated with the prompt ID if acknowledged. Failed or
+interrupted collection blocks automatic resubmission, even after recipe changes.
+`--resume-pending NODE` only polls and collects a matching-key acknowledged
+prompt; if history is unavailable or the output is invalid the pending marker
+remains and no POST is retried. Inspect server queue/history before deliberately
+accepting duplicate-execution risk with `--retry-ambiguous NODE`. No automatic
+paid-service retry.
 
 The prototype defends against accidental path traversal and cache corruption, not
 a malicious local user racing filesystem changes. Arbitrary trusted commands can
@@ -84,12 +87,15 @@ cryptographic trust boundary against an attacker able to rewrite both.
 - One latest-run report. No cost estimates presented as measured costs.
 - Staging copies file dependencies to avoid accidental mutation of committed
   cache objects, so large videos/model files can require substantial disk space.
-- FFmpeg built-ins are deliberately two narrow demonstrator actions (solid-color
-  video and concatenating compatible MP4 clips). Matching dimensions are needed;
-  inspect video properties before composing. No audio by design.
+- FFmpeg built-ins create solid-color clips, turn still PNG/JPEGs into clips,
+  normalize MP4 video to even dimensions/square pixels/selected FPS with black
+  padding, and concatenate compatible MP4 clips. Concatenation uses a metadata
+  compatibility preflight; ffprobe's binary participates in the cache key.
+  This does not prove constant frame pacing of every source frame. No audio by design.
 - ComfyUI handles one saved output; no upload, remote hosts, auth, live GPU
-  verification or explicit recovery of a prompt from the server after process
-  death. The server/model environment pin is declared by the user.
+  verification. Explicit recovery of acknowledged prompts requires the same
+  cache key and surviving server history; a lost acknowledgment cannot be
+  recovered safely. The server/model environment pin is declared by the user.
 - Linux/Python 3.12 was tested locally. Wider CI is configured but not yet executed.
 - Toolchain/driver changes outside the declared recipe and executable bytes may
   affect reproducibility; use explicit versioned inputs/runtime pins.

@@ -96,9 +96,13 @@ def plan(project: Project, targets: list[str] | None = None) -> list[dict]:
         if hashes is not None:
             available[node_id] = result_entry(node, key, hashes)
             status = "HIT"
-        elif node.action["type"] == "comfyui" and cache.read_pending(node_id):
+        elif node.action["type"] == "comfyui" and (marker := cache.read_pending(node_id)):
             status = "BLOCKED"
-            reason = "unfinished ComfyUI submission; inspect server before explicitly retrying"
+            prompt_id = marker.get("prompt_id")
+            if marker["key"] == key and isinstance(prompt_id, str) and prompt_id:
+                reason = f"acknowledged ComfyUI job; collect with --resume-pending {node_id}"
+            else:
+                reason = "unfinished ComfyUI submission; inspect server before explicitly retrying"
         else:
             status = "BUILD"
             reason = explain_miss(reason, fingerprints_now, previous.get(node_id))
@@ -159,13 +163,20 @@ def _snapshot(path: Path, target: Path, expected: str) -> Path:
 
 
 def run(project: Project, targets: list[str] | None = None, *, allow_commands: bool = False,
-        allow_comfyui: bool = False, retry_ambiguous: list[str] | None = None) -> dict:
+        allow_comfyui: bool = False, retry_ambiguous: list[str] | None = None,
+        resume_pending: list[str] | None = None) -> dict:
     selected = node_selection(project, targets)
     retry = set(retry_ambiguous or [])
     require(retry <= set(selected), "--retry-ambiguous must refer to a selected node.")
     require(all(project.nodes[n].action["type"] == "comfyui" for n in retry),
             "--retry-ambiguous is only for ComfyUI nodes.")
     require(not retry or allow_comfyui, "--retry-ambiguous requires --allow-comfyui.")
+    resume = set(resume_pending or [])
+    require(resume <= set(selected), "--resume-pending must refer to a selected node.")
+    require(all(project.nodes[n].action["type"] == "comfyui" for n in resume),
+            "--resume-pending is only for ComfyUI nodes.")
+    require(not resume or allow_comfyui, "--resume-pending requires --allow-comfyui.")
+    require(not resume & retry, "Cannot resume and resubmit the same node.")
     # Require opt-in even on cache hits to prevent a manifest from silently changing
     # its execution policy when a later stage is invalidated.
     for node_id in selected:
@@ -201,10 +212,22 @@ def run(project: Project, targets: list[str] | None = None, *, allow_commands: b
                     current.update(status="HIT", reason=reason)
                 else:
                     reason = explain_miss(reason, current["fingerprints"], previous.get(node_id))
-                    if node.action["type"] == "comfyui" and cache.read_pending(node_id):
-                        require(node_id in retry,
-                                f"{node_id}: unresolved ComfyUI submission. Inspect server queue/history, then "
-                                f"use --retry-ambiguous {node_id} only if safe to submit again.")
+                    resume_prompt_id = None
+                    if node.action["type"] == "comfyui":
+                        marker = cache.read_pending(node_id)
+                        if node_id in resume:
+                            require(marker is not None and marker["key"] == key,
+                                    f"{node_id}: no pending ComfyUI job for the current recipe.")
+                            prompt_id = marker.get("prompt_id")
+                            require(isinstance(prompt_id, str) and bool(prompt_id),
+                                    f"{node_id}: the server did not acknowledge a prompt ID; cannot resume safely.")
+                            resume_prompt_id = prompt_id
+                            reason = "collecting previously acknowledged ComfyUI job"
+                        elif marker:
+                            require(node_id in retry,
+                                    f"{node_id}: unresolved ComfyUI submission. Use --resume-pending {node_id} "
+                                    f"for an acknowledged job with the same recipe, or inspect server queue/history "
+                                    f"before using --retry-ambiguous {node_id} to submit again.")
                     stage = cache.start_stage()
                     try:
                         artifact_dir = stage / "artifacts"
@@ -227,7 +250,8 @@ def run(project: Project, targets: list[str] | None = None, *, allow_commands: b
                         execute(node, stage=stage, inputs=snapshot_inputs, deps=snapshot_deps, outputs=output_paths,
                                 allow_commands=allow_commands, allow_comfyui=allow_comfyui,
                                 mark_submission=lambda client_id, prompt_id: cache.mark_pending(
-                                    key, node_id, client_id, prompt_id))
+                                    key, node_id, client_id, prompt_id),
+                                resume_prompt_id=resume_prompt_id)
                         hashes = cache.commit(node, key, stage)
                         cache.clear_pending(node_id, key=key)
                     finally:

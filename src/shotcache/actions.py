@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Callable
 
 from .model import Node, ShotCacheError, TOKEN, require, strict_json
-from .storage import digest_file
+from .storage import digest, digest_file
 
 MAX_JSON = 16 * 1024 * 1024
 MAX_ARTIFACT = 1024 * 1024 * 1024
@@ -37,7 +37,52 @@ def executable(node: Node) -> Path | None:
 
 def tool_identity(node: Node) -> str | None:
     path = executable(node)
-    return digest_file(path) if path else None
+    if path is None:
+        return None
+    if node.action["type"] == "ffmpeg.concat":
+        # Cache keys depend on both executables: compatibility decisions can
+        # change when the probing tool changes.
+        return digest({"ffmpeg": digest_file(path), "ffprobe": digest_file(probe_executable(node))})
+    return digest_file(path)
+
+
+def probe_executable(node: Node) -> Path:
+    resolved = shutil.which("ffprobe")
+    require(resolved is not None, f"{node.id}: executable not found: ffprobe")
+    path = Path(resolved).resolve()
+    require(path.suffix.lower() not in {".cmd", ".bat"}, "ffprobe must be an executable.")
+    return path
+
+
+def _clip_geometry(node: Node, path: Path) -> tuple:
+    try:
+        result = subprocess.run([str(probe_executable(node)), "-v", "error", "-protocol_whitelist", "file",
+                                 "-f", "mov", "-select_streams", "v:0", "-show_entries",
+                                 "stream=width,height,sample_aspect_ratio,r_frame_rate,avg_frame_rate",
+                                 "-of", "json", str(path)], stdin=subprocess.DEVNULL, capture_output=True,
+                                timeout=30, check=False)
+        require(result.returncode == 0, f"{node.id}: could not inspect an MP4 input.")
+        data = strict_json(result.stdout.decode("utf-8"))
+        stream = data["streams"][0]
+        dimensions = (stream["width"], stream["height"], stream.get("sample_aspect_ratio", "1:1"))
+        rates = (stream["r_frame_rate"], stream["avg_frame_rate"])
+        require(all(type(n) is int and n > 0 for n in dimensions[:2]),
+                f"{node.id}: invalid video dimensions.")
+        require(rates[0] == rates[1] and rates[0] != "0/0",
+                f"{node.id}: variable or unknown frame rate; normalize the clip first.")
+        return dimensions + (rates[0],)
+    except (subprocess.TimeoutExpired, OSError, UnicodeError, KeyError, IndexError, TypeError) as exc:
+        raise ShotCacheError(f"{node.id}: could not inspect an MP4 video stream.") from exc
+
+
+def _letterbox(action: dict) -> str:
+    w, h = action["width"], action["height"]
+    # Fit using display aspect ratio, not merely the stored pixel dimensions:
+    # anamorphic video must not be squeezed when converted to square pixels.
+    fit_w = f"max(2,trunc(min({w},{h}*dar)/2)*2)"
+    fit_h = f"max(2,trunc(min({h},{w}/dar)/2)*2)"
+    return (f"scale=w='{fit_w}':h='{fit_h}',setsar=1,"
+            f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,fps={action['fps']}")
 
 
 def local_process(argv: list[str], *, cwd: Path, timeout: float) -> None:
@@ -80,7 +125,9 @@ def _json(opener, url: str, *, data: bytes | None = None, timeout: float = 30):
         raise ShotCacheError("ComfyUI did not return UTF-8 JSON.") from exc
 
 
-def comfy_run(action: dict, input_path: Path, output: Path, mark_submission: Callable[[str, str | None], None]) -> None:
+def comfy_run(action: dict, input_path: Path, output: Path,
+              mark_submission: Callable[[str, str | None], None], *,
+              resume_prompt_id: str | None = None) -> None:
     try:
         workflow = strict_json(input_path.read_text(encoding="utf-8"))
     except UnicodeError as exc:
@@ -100,13 +147,18 @@ def comfy_run(action: dict, input_path: Path, output: Path, mark_submission: Cal
         require(value > 0, "ComfyUI job timed out; check the server queue/history before retrying.")
         return min(30, value)
 
-    mark_submission(client_id, None)
-    reply = _json(opener, base + "/prompt", data=json.dumps({"prompt": workflow, "client_id": client_id}).encode(),
-                  timeout=remaining())
-    require(isinstance(reply, dict) and isinstance(reply.get("prompt_id"), str) and
-            bool(reply["prompt_id"]), "ComfyUI did not acknowledge a prompt id.")
-    prompt_id = reply["prompt_id"]
-    mark_submission(client_id, prompt_id)
+    if resume_prompt_id is None:
+        mark_submission(client_id, None)
+        reply = _json(opener, base + "/prompt", data=json.dumps({"prompt": workflow, "client_id": client_id}).encode(),
+                      timeout=remaining())
+        require(isinstance(reply, dict) and isinstance(reply.get("prompt_id"), str) and
+                bool(reply["prompt_id"]), "ComfyUI did not acknowledge a prompt id.")
+        prompt_id = reply["prompt_id"]
+        mark_submission(client_id, prompt_id)
+    else:
+        # Resume is collection-only. Never POST a replacement prompt, including
+        # when the server has lost the job or collection fails again.
+        prompt_id = resume_prompt_id
     while True:
         history = _json(opener, base + "/history/" + urllib.parse.quote(prompt_id, safe=""), timeout=remaining())
         require(isinstance(history, dict), "Unexpected history response.")
@@ -147,7 +199,8 @@ def comfy_run(action: dict, input_path: Path, output: Path, mark_submission: Cal
 
 def execute(node: Node, *, stage: Path, inputs: dict[str, Path], deps: dict[str, Path],
             outputs: dict[str, Path], allow_commands: bool, allow_comfyui: bool,
-            mark_submission: Callable[[str, str | None], None]) -> None:
+            mark_submission: Callable[[str, str | None], None],
+            resume_prompt_id: str | None = None) -> None:
     action = node.action
     kind = action["type"]
     if kind == "command":
@@ -163,7 +216,8 @@ def execute(node: Node, *, stage: Path, inputs: dict[str, Path], deps: dict[str,
         local_process(argv, cwd=stage / "work", timeout=action.get("timeout", 3600))
     elif kind == "comfyui":
         require(allow_comfyui, "ComfyUI execution requires --allow-comfyui (trusted server/workflows only).")
-        comfy_run(action, inputs[action["workflow"]], next(iter(outputs.values())), mark_submission)
+        comfy_run(action, inputs[action["workflow"]], next(iter(outputs.values())), mark_submission,
+                  resume_prompt_id=resume_prompt_id)
     else:
         # Structured adapters only: no user-provided FFmpeg flags or URL inputs.
         argv = [str(executable(node)), "-nostdin", "-hide_banner", "-loglevel", "error", "-y"]
@@ -172,8 +226,25 @@ def execute(node: Node, *, stage: Path, inputs: dict[str, Path], deps: dict[str,
             argv += ["-f", "lavfi", "-i", f"color=c=0x{action['color'][1:]}:"
                      f"s={action['width']}x{action['height']}:r={action['fps']}:d={action['seconds']}",
                      "-map", "0:v"]
+        elif kind in {"ffmpeg.still", "ffmpeg.normalize"}:
+            source = action["source"]
+            path = inputs[source["input"]] if "input" in source else deps[source["dependency"]]
+            if kind == "ffmpeg.still":
+                decoder = "png" if path.suffix.lower() == ".png" else "mjpeg"
+                argv += ["-protocol_whitelist", "file", "-f", "image2", "-pattern_type", "none",
+                         "-framerate", str(action["fps"]), "-loop", "1", "-c:v", decoder, "-i", str(path),
+                         "-t", str(action["seconds"])]
+            else:
+                argv += ["-protocol_whitelist", "file", "-f", "mov", "-i", str(path)]
+            argv += ["-map", "0:v:0", "-vf", _letterbox(action)]
         else:
+            geometry = None
             for ref in action["clips"]:
+                props = _clip_geometry(node, deps[ref])
+                if geometry is None:
+                    geometry = props
+                require(props == geometry,
+                        f"{node.id}: incompatible clip geometry or frame rate at {ref}; normalize the clips first.")
                 argv += ["-protocol_whitelist", "file", "-f", "mov", "-i", str(deps[ref])]
             count = len(action["clips"])
             stream_names = "".join(f"[{i}:v:0]" for i in range(count))

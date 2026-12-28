@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -106,6 +108,62 @@ class ComfyTest(unittest.TestCase):
         self.assertEqual(marker["prompt_id"], "p1")
         self.assertEqual(plan(project)[0]["status"], "BLOCKED")
         self.assertEqual(self.server.posts, 1)
+
+    def test_resume_acknowledged_job_without_resubmitting(self):
+        self.server.mode = "history-fail"
+        project = self.project()
+        self.assertEqual(run(project, allow_comfyui=True)["status"], "failed")
+        self.assertIn("--resume-pending image", plan(project)[0]["reason"])
+        marker = self.root / ".shotcache/pending/image.json"
+        before = marker.read_bytes()
+        # Collection can fail again without overwriting the prompt receipt.
+        self.assertEqual(run(project, allow_comfyui=True, resume_pending=["image"])["status"], "failed")
+        self.assertEqual(marker.read_bytes(), before)
+        self.assertEqual(self.server.posts, 1)
+        self.server.mode = "success"
+        result = subprocess.run([sys.executable, "-m", "shotcache", "run", "-f",
+                                 str(project.manifest), "--allow-comfyui", "--resume-pending", "image", "--json"],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["nodes"][0]["status"], "BUILT")
+        self.assertEqual((self.root / report["nodes"][0]["outputs"]["image"]).read_bytes(), b"fixture-image-bytes")
+        self.assertFalse(marker.exists())
+        self.assertEqual(run(project, allow_comfyui=True)["nodes"][0]["status"], "HIT")
+        self.assertEqual(self.server.posts, 1)
+
+    def test_resume_never_falls_back_to_submission(self):
+        p = self.project()
+        self.assertEqual(run(p, allow_comfyui=True, resume_pending=["image"])["status"], "failed")
+        self.assertEqual(self.server.posts, 0)
+        self.server.mode = "fail"
+        self.assertEqual(run(p, allow_comfyui=True)["status"], "failed")
+        self.assertEqual(run(p, allow_comfyui=True, resume_pending=["image"])["status"], "failed")
+        self.assertEqual(self.server.posts, 1)
+
+    def test_resume_rejects_changed_recipe(self):
+        self.server.mode = "history-fail"
+        self.assertEqual(run(self.project(), allow_comfyui=True)["status"], "failed")
+        marker = self.root / ".shotcache/pending/image.json"
+        before = marker.read_bytes()
+        self.spec["nodes"]["image"]["action"]["runtime"] = "different"
+        p = self.project()
+        self.server.mode = "success"
+        result = run(p, allow_comfyui=True, resume_pending=["image"])
+        self.assertEqual(result["status"], "failed")
+        self.assertIn("current recipe", result["error"])
+        self.assertEqual(marker.read_bytes(), before)
+        self.assertEqual(self.server.posts, 1)
+
+    def test_resume_requires_opt_in_and_excludes_resubmission(self):
+        p = self.project()
+        with self.assertRaisesRegex(ShotCacheError, "requires --allow-comfyui"):
+            run(p, resume_pending=["image"])
+        with self.assertRaisesRegex(ShotCacheError, "Cannot resume and resubmit"):
+            run(p, allow_comfyui=True, resume_pending=["image"], retry_ambiguous=["image"])
+        with self.assertRaisesRegex(ShotCacheError, "selected node"):
+            run(p, allow_comfyui=True, resume_pending=["unknown"])
+        self.assertEqual(self.server.posts, 0)
 
     def test_redirect_is_not_followed(self):
         self.server.mode = "redirect"

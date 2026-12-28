@@ -113,6 +113,47 @@ Modifying a cached artifact directly invalidates that cache object. Changing onl
 closing color rebuilds that shot and (when its output changes) the film. The
 unchanged establishing shot remains a cache hit.
 
+### Turn keyframes and footage into compatible film clips
+
+Use `ffmpeg.still` to turn a local PNG/JPEG or a prior generated image into a
+silent H.264 clip; use `ffmpeg.normalize` for existing MP4 footage. Both fit
+the source into the requested resolution without cropping, pad with black
+as needed, convert to square pixels, and set the requested frame rate.
+
+```json
+{
+  "inputs": {"keyframe": "images/shot04.png"},
+  "outputs": {"clip": "shot04.mp4"},
+  "action": {
+    "type": "ffmpeg.still",
+    "source": {"input": "keyframe"},
+    "width": 1280,
+    "height": 720,
+    "fps": 24,
+    "seconds": 3
+  }
+}
+```
+
+For an image produced by another node, declare that node in `needs` and use
+`"source": {"dependency": "keyframe:image"}`. For MP4 normalization, use
+`"type": "ffmpeg.normalize"` with a declared .mp4 source and the same
+width/height/fps fields (no seconds field; it keeps the clip's duration to
+the requested frame granularity). The built-ins deliberately omit audio;
+use a trusted command for specialized processing.
+
+Concatenation now probes every MP4 via ffprobe and rejects mismatched
+dimensions, sample aspect ratios or reported frame rates before writing the
+assembly. Normalize inconsistent sources first. These checks are a
+conservative metadata preflight, not a complete frame-by-frame VFR analysis.
+
+Run [the mixed-media example](examples/mixed-media/) to see selective rebuilds
+with actual still and video sources:
+
+```sh
+python examples/mixed-media/demo.py mixed-run
+```
+
 ### Existing tools as actions
 
 A command can consume declared local files and prior artifacts:
@@ -172,10 +213,21 @@ model files, custom nodes, or server settings change, and keep credentials out
 of the manifest. No live GPU test or bit-identical cross-device guarantee.
 
 If a submission fails or the process dies, ShotCache **will not automatically
-submit again**. Inspect the server's actual queue/history and only if safe,
-explicitly pass `--retry-ambiguous keyframe --allow-comfyui`. A local workflow
-can call external providers through its custom nodes; ShotCache cannot prevent
-that.
+submit again**. When the server previously acknowledged a prompt ID, the
+same recipe and runtime pin can be recovered explicitly:
+
+```sh
+shotcache run keyframe --allow-comfyui --resume-pending keyframe
+```
+
+This polls and downloads the acknowledged job's output without posting a
+replacement prompt for that node. The pending marker is retained if collection
+fails again. If there is no acknowledged ID, the recipe changed, or the job
+was lost from server history, inspect the actual queue/history; only if safe,
+use `--retry-ambiguous keyframe --allow-comfyui`. These options are mutually
+exclusive per node. Other explicitly selected stages, including prerequisites,
+may execute normally. A local workflow can call external providers through
+custom nodes; ShotCache cannot prevent that.
 
 ## Why another build tool?
 

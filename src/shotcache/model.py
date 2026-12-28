@@ -98,6 +98,36 @@ def _ref_parts(value: Any, node: Node) -> tuple[str, ...]:
     return tuple(parts)
 
 
+def _media_source(source: Any, node: Node) -> str | None:
+    """Return the dependency reference, or validate a declared input label."""
+    require(isinstance(source, dict) and len(source) == 1,
+            f"{node.id}: source must specify exactly one input or dependency.")
+    if "input" in source:
+        require(isinstance(source["input"], str) and source["input"] in node.inputs,
+                f"{node.id}: source must name a declared input.")
+        return None
+    require("dependency" in source, f"{node.id}: source must specify input or dependency.")
+    _ref_parts(source["dependency"], node)
+    return source["dependency"]
+
+
+def _media_dimensions(action: dict, label: str) -> None:
+    for dim in ("width", "height"):
+        positive_number(action[dim], 2, 4096, dim, integer=True)
+        require(action[dim] % 2 == 0, f"{label}: {dim} must be even.")
+    positive_number(action["fps"], 1, 120, "fps", integer=True)
+
+
+def _media_duration(action: dict, label: str) -> None:
+    positive_number(action["seconds"], .01, 120, "seconds")
+    require(action["seconds"] * action["fps"] >= 1, f"{label}: duration must span at least one frame.")
+
+
+def _video_output(node: Node, label: str) -> None:
+    require(len(node.outputs) == 1 and next(iter(node.outputs.values())).lower().endswith(".mp4"),
+            f"{label}: exactly one .mp4 output required.")
+
+
 def _validate_action(node: Node) -> None:
     action = node.action
     require(isinstance(action, dict), f"{node.id}: action must be an object.")
@@ -107,22 +137,26 @@ def _validate_action(node: Node) -> None:
         object_fields(action, {"type", "color", "width", "height", "fps", "seconds"}, set(), label)
         require(isinstance(action["color"], str) and COLOR.fullmatch(action["color"]) is not None,
                 f"{label}: color must be #RRGGBB.")
-        for dim in ("width", "height"):
-            positive_number(action[dim], 2, 4096, dim, integer=True)
-            require(action[dim] % 2 == 0, f"{label}: {dim} must be even.")
-        positive_number(action["fps"], 1, 120, "fps", integer=True)
-        positive_number(action["seconds"], .01, 120, "seconds")
-        require(action["seconds"] * action["fps"] >= 1, f"{label}: duration must span at least one frame.")
-        require(len(node.outputs) == 1 and next(iter(node.outputs.values())).lower().endswith(".mp4"),
-                f"{label}: exactly one .mp4 output required.")
+        _media_dimensions(action, label)
+        _media_duration(action, label)
+        _video_output(node, label)
+    elif kind in {"ffmpeg.still", "ffmpeg.normalize"}:
+        fields = {"type", "source", "width", "height", "fps"}
+        if kind == "ffmpeg.still":
+            fields.add("seconds")
+        object_fields(action, fields, set(), label)
+        _media_source(action["source"], node)
+        _media_dimensions(action, label)
+        if kind == "ffmpeg.still":
+            _media_duration(action, label)
+        _video_output(node, label)
     elif kind == "ffmpeg.concat":
         object_fields(action, {"type", "clips"}, set(), label)
         require(isinstance(action["clips"], list) and 1 <= len(action["clips"]) <= 256,
                 f"{label}: clips must contain 1–256 dependency output references.")
         for ref in action["clips"]:
             _ref_parts(ref, node)
-        require(len(node.outputs) == 1 and next(iter(node.outputs.values())).lower().endswith(".mp4"),
-                f"{label}: exactly one .mp4 output required.")
+        _video_output(node, label)
     elif kind == "command":
         object_fields(action, {"type", "argv"}, {"timeout"}, label)
         argv = action["argv"]
@@ -221,12 +255,31 @@ def load_project(manifest: Path) -> Project:
         refs = []
         if action["type"] == "ffmpeg.concat":
             refs = action["clips"]
+        elif action["type"] in {"ffmpeg.still", "ffmpeg.normalize"}:
+            ref = _media_source(action["source"], node)
+            if ref is not None:
+                refs = [ref]
         elif action["type"] == "command":
             refs = [m.group(2) for arg in action["argv"][1:]
                     if (m := TOKEN.fullmatch(arg)) and m.group(1) == "dep"]
         for ref in refs:
             dep, output = _ref_parts(ref, node)
             require(output in nodes[dep].outputs, f"{node.id}: {ref} refers to an unknown output.")
+        if action["type"] in {"ffmpeg.still", "ffmpeg.normalize"}:
+            source = action["source"]
+            if "input" in source:
+                filename = node.inputs[source["input"]]
+            else:
+                dep, output = _ref_parts(source["dependency"], node)
+                filename = nodes[dep].outputs[output]
+            suffixes = {".png", ".jpeg", ".jpg"} if action["type"] == "ffmpeg.still" else {".mp4"}
+            require(PurePosixPath(filename).suffix.lower() in suffixes,
+                    f"{node.id}: unsupported source format; expected {', '.join(sorted(suffixes))}.")
+        elif action["type"] == "ffmpeg.concat":
+            for ref in action["clips"]:
+                dep, output = _ref_parts(ref, node)
+                require(PurePosixPath(nodes[dep].outputs[output]).suffix.lower() == ".mp4",
+                        f"{node.id}: concat inputs must be .mp4 artifacts.")
     try:
         order = tuple(graphlib.TopologicalSorter(
             {node_id: nodes[node_id].needs for node_id in sorted(nodes)}

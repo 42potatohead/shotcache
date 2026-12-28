@@ -43,6 +43,8 @@ def main(argv: list[str] | None = None) -> int:
         if verb == "run":
             cmd.add_argument("--allow-commands", action="store_true", help="allow arbitrary trusted local commands")
             cmd.add_argument("--allow-comfyui", action="store_true", help="allow local ComfyUI submissions")
+            cmd.add_argument("--resume-pending", action="append", default=[], metavar="NODE",
+                             help="collect an acknowledged pending job without submitting again")
             cmd.add_argument("--retry-ambiguous", action="append", default=[], metavar="NODE",
                              help="acknowledge risk and explicitly resubmit unfinished ComfyUI work")
     export = sub.add_parser("export", help="copy a verified cached artifact without building")
@@ -64,7 +66,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "run":
             report = run(project, args.targets, allow_commands=args.allow_commands, allow_comfyui=args.allow_comfyui,
-                         retry_ambiguous=args.retry_ambiguous)
+                         retry_ambiguous=args.retry_ambiguous, resume_pending=args.resume_pending)
             if args.json:
                 print(json.dumps(report, indent=2))
             else:
