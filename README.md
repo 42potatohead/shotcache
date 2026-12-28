@@ -1,5 +1,7 @@
 # ShotCache
 
+![ShotCache: local-first incremental builds for creative media](docs/assets/banner.png)
+
 **Build only the media that changed.**
 
 ShotCache is an experimental, local-first build tool for creative media and AI
@@ -10,6 +12,17 @@ and rebuilds only what needs to change.
 **Status: pre-alpha prototype.** The name is provisional, nothing is registered
 or published on PyPI yet. The local FFmpeg path is exercised end to end. The
 optional ComfyUI adapter is tested against a local mock, not a live GPU.
+
+## See it work
+
+![Animated visualization of a real ShotCache build: initial render, cache hits, selective shot rebuild, failed stage, and resume](docs/assets/demo.gif)
+
+This 12-second animation visualizes results recorded by the included ten-shot
+FFmpeg demo. Edit one shot and nine of twelve stages are reused; after a
+deliberate failure, the retry reuses all ten completed shots. The timings are
+from one local synthetic run, not a GPU-generation benchmark.
+
+[Watch the MP4](docs/assets/demo.mp4) · [Static preview](docs/assets/demo-still.png) · [Recorded stage results](docs/assets/demo-data.json) · [Run the demo](#try-it-locally)
 
 ## Try it locally
 
