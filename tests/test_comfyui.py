@@ -24,6 +24,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         self.server.posts += 1
+        self.server.post_path = self.path
         self.server.payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if self.server.mode == "fail":
             self._body(b"error", code=500)
@@ -35,14 +36,15 @@ class Handler(BaseHTTPRequestHandler):
             self._body(b'{"prompt_id":"p1"}')
 
     def do_GET(self):
-        if self.path == "/history/p1":
+        path = self.path[4:] if self.path.startswith("/api/") else self.path
+        if path == "/history/p1":
             if self.server.mode == "history-fail":
                 self._body(b"error", code=500)
                 return
             result = {"p1": {"status": {"completed": True, "status_str": "success"}, "outputs": {
                 "9": {"images": [{"filename": "sample.png", "subfolder": "", "type": "output"}]}}}}
             self._body(json.dumps(result).encode())
-        elif self.path.startswith("/view?"):
+        elif path.startswith("/view?"):
             self._body(b"fixture-image-bytes")
         else:
             self._body(b"not found", code=404)
@@ -165,6 +167,15 @@ class ComfyTest(unittest.TestCase):
             run(p, allow_comfyui=True, resume_pending=["unknown"])
         self.assertEqual(self.server.posts, 0)
 
+    def test_modern_api_prefix(self):
+        self.spec["nodes"]["image"]["action"]["endpoint"] += "/api"
+        project = self.project()
+        self.assertEqual(run(project, allow_comfyui=True)["status"], "success")
+        self.assertEqual(self.server.post_path, "/api/prompt")
+        self.assertEqual(self.server.posts, 1)
+        self.assertEqual(run(project, allow_comfyui=True)["nodes"][0]["status"], "HIT")
+        self.assertEqual(self.server.posts, 1)
+
     def test_redirect_is_not_followed(self):
         self.server.mode = "redirect"
         report = run(self.project(), allow_comfyui=True)
@@ -174,7 +185,7 @@ class ComfyTest(unittest.TestCase):
 
     def test_remote_or_credentialed_endpoints_rejected(self):
         for endpoint in ("https://127.0.0.1:8188", "http://example.com:8188", "http://localhost:8188",
-                         "http://user:pass@127.0.0.1:8188", "http://127.0.0.1:8188/api"):
+                         "http://user:pass@127.0.0.1:8188", "http://127.0.0.1:8188/api/other"):
             self.spec["nodes"]["image"]["action"]["endpoint"] = endpoint
             with self.subTest(endpoint=endpoint), self.assertRaises(ShotCacheError):
                 self.project()

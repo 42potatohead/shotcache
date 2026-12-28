@@ -43,7 +43,7 @@ def svg_banner() -> str:
   <path d="M81 70v30M101 70v30M76 80h5m-5 10h5m20-10h5m-5 10h5" fill="none" stroke="#76efd0" stroke-width="2"/>
   <path d="M87 86l4 4 7-10" fill="none" stroke="#76efd0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
   <text x="136" y="82" font-size="14" font-weight="700" letter-spacing="2.4" fill="#76efd0">LOCAL-FIRST / MEDIA BUILD SYSTEM</text>
-  <text x="136" y="104" font-size="13" fill="#9aafb9">OPEN SOURCE · PRE-ALPHA</text>
+  <text x="136" y="104" font-size="13" fill="#9aafb9">OPEN SOURCE · ALPHA PREVIEW</text>
   <text x="56" y="227" font-size="101" font-weight="700" letter-spacing="-7" fill="#eff8f5">Shot<tspan fill="#76efd0">Cache</tspan></text>
   <text x="63" y="280" font-size="31" font-weight="600" fill="#eff8f5">Build only the media that changed.</text>
   <text x="64" y="320" font-size="19" fill="#9aafb9">Incremental renders. Verified artifacts. Resumable workflows.</text>

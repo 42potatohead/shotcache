@@ -62,7 +62,7 @@ files. Only a small environment allowlist is inherited; secrets are never
 passed through an automatic credential facility. Don't run untrusted manifests.
 
 ComfyUI execution is also opt-in (`--allow-comfyui`), uses a numeric loopback HTTP
-origin without proxy or redirect handling, and accepts API-format workflow
+origin (optionally ending in /api) without proxy or redirect handling, and accepts API-format workflow
 JSON, not editor export JSON. It submits at most once per execution attempt,
 polls job history, and downloads one selected saved output. The local server may
 itself execute arbitrary custom nodes, including ones that call paid services.
@@ -93,7 +93,8 @@ cryptographic trust boundary against an attacker able to rewrite both.
   compatibility preflight; ffprobe's binary participates in the cache key.
   This does not prove constant frame pacing of every source frame. No audio by design.
 - ComfyUI handles one saved output; no upload, remote hosts, auth, live GPU
-  verification. Explicit recovery of acknowledged prompts requires the same
+  verification. Model-free CPU smoke test confirmed actual server recovery.
+  Explicit recovery of acknowledged prompts requires the same
   cache key and surviving server history; a lost acknowledgment cannot be
   recovered safely. The server/model environment pin is declared by the user.
 - Linux/Python 3.12 was tested locally. Wider CI is configured but not yet executed.

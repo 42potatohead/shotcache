@@ -9,9 +9,10 @@ pipelines. Keep your existing generation tools. Define the artifacts they
 produce and how they depend on one another; ShotCache reuses verified outputs
 and rebuilds only what needs to change.
 
-**Status: pre-alpha prototype.** The name is provisional, nothing is registered
-or published on PyPI yet. The local FFmpeg path is exercised end to end. The
-optional ComfyUI adapter is tested against a local mock, not a live GPU.
+**Status: alpha preview (0.1.0a1).** Development release, not a stable API.
+The package is not yet published on PyPI. The local FFmpeg path is exercised end to end. The
+optional ComfyUI adapter is tested against a real model-free CPU server and
+mocked recovery failures. Live GPU validation is pending.
 
 ## See it work
 
@@ -26,10 +27,13 @@ from one local synthetic run, not a GPU-generation benchmark.
 
 ## Try it locally
 
-Python 3.11+; install FFmpeg and ffprobe for the real media demo. The core has
+Python 3.11+; install FFmpeg and ffprobe for the real media demo.
+Use a clean virtual environment for the preview. The core has
 no third-party Python runtime dependencies.
 
 ```sh
+python -m venv .venv
+# Activate .venv (Windows: .venv\Scripts\activate; macOS/Linux: source .venv/bin/activate)
 python -m pip install .
 shotcache --version
 python examples/ten-shots/demo.py demo-run
@@ -182,6 +186,7 @@ stored by default to reduce accidental credential capture.
 ### Optional local ComfyUI adapter
 
 Point at a running numeric loopback server using an API-format workflow export.
+Use the /api prefix on modern ComfyUI, or omit it for older servers.
 This example requires that the workflow already uses saved output node ID
 `"9"` and that its models are present on the server:
 
@@ -194,7 +199,7 @@ This example requires that the workflow already uses saved output node ID
       "outputs": {"image": "keyframe.png"},
       "action": {
         "type": "comfyui",
-        "endpoint": "http://127.0.0.1:8188",
+        "endpoint": "http://127.0.0.1:8188/api",
         "workflow": "workflow",
         "output_node": "9",
         "runtime": "REPLACE_WITH_YOUR_COMFYUI_NODE_MODEL_VERSION_FINGERPRINT",
@@ -228,6 +233,8 @@ use `--retry-ambiguous keyframe --allow-comfyui`. These options are mutually
 exclusive per node. Other explicitly selected stages, including prerequisites,
 may execute normally. A local workflow can call external providers through
 custom nodes; ShotCache cannot prevent that.
+
+[Real-server recovery smoke test](examples/comfyui-recovery/) (model-free; GPU test requires an available device).
 
 ## Why another build tool?
 

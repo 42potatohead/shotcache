@@ -13,8 +13,9 @@ not another editor or a hosted generation service.
 - [ ] Validate installed wheel and platform matrix (Linux, Windows, macOS).
 - [x] Practical still-to-video and MP4 normalization actions; reject incompatible
   concatenation inputs with a metadata preflight.
-- [ ] Document a real ComfyUI + FFmpeg workflow and validate it on a live
-  local GPU; retain a CPU-only smoke test for CI.
+- [x] Document and execute a model-free ComfyUI + FFmpeg recovery workflow
+  on a real local CPU server.
+- [ ] Validate the same workflow on a live GPU; retain CPU and mock tests.
 - [ ] Publish a tagged pre-release after checking package-name availability,
   install from its packaged wheel in a clean environment and document
   upgrade/uninstall. No registry publication before maintainer approval.
@@ -26,7 +27,7 @@ limitations. Do not imply GPU validation until a real run is recorded.
 ## v0.2: reliable expensive jobs
 
 - [x] Explicit collection of a previously acknowledged ComfyUI prompt with
-  the same recipe key, without duplicate submission (mock-tested).
+  the same recipe key, without duplicate submission (real CPU server and mock-tested).
 - [ ] Distinguish running, failed and lost server jobs in a richer report;
   test acknowledged recovery on a live server.
 - [ ] Explicit cache usage report with byte counts; dry-run, then opt-in

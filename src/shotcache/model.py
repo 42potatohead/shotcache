@@ -186,8 +186,8 @@ def _validate_action(node: Node) -> None:
             raise ShotCacheError(f"{label}: invalid endpoint.") from exc
         require(endpoint.scheme == "http" and endpoint.hostname in {"127.0.0.1", "::1"}
                 and port is not None and not endpoint.username and not endpoint.password
-                and endpoint.path in ("", "/") and not endpoint.query and not endpoint.fragment,
-                f"{label}: endpoint must be http://127.0.0.1:PORT or http://[::1]:PORT.")
+                and endpoint.path in ("", "/", "/api", "/api/") and not endpoint.query and not endpoint.fragment,
+                f"{label}: endpoint must be http://127.0.0.1:PORT or http://[::1]:PORT, optionally ending in /api.")
         require(isinstance(action["workflow"], str) and action["workflow"] in node.inputs,
                 f"{label}: workflow must name a declared input JSON file.")
         require(isinstance(action["output_node"], str) and bool(action["output_node"]),
