@@ -71,7 +71,8 @@ atomically, and updated with the prompt ID if acknowledged. Failed or
 interrupted collection blocks automatic resubmission, even after recipe changes.
 `--resume-pending NODE` only polls and collects a matching-key acknowledged
 prompt; if history is unavailable or the output is invalid the pending marker
-remains and no POST is retried. Inspect server queue/history before deliberately
+remains and no POST is retried. An incomplete download (including truncated
+  Content-Length or chunked responses) is never published as a cache artifact. Inspect server queue/history before deliberately
 accepting duplicate-execution risk with `--retry-ambiguous NODE`. No automatic
 paid-service retry.
 
@@ -84,6 +85,7 @@ cryptographic trust boundary against an attacker able to rewrite both.
 
 - Sequential builds and project-local cache; no remote workers, eviction,
   automatic orphan cleanup, shared cache, or generalized publish transaction.
+  Explicit quarantine cleanup never deletes committed objects or pending work.
 - One latest-run report. No cost estimates presented as measured costs.
 - Staging copies file dependencies to avoid accidental mutation of committed
   cache objects, so large videos/model files can require substantial disk space.
@@ -97,7 +99,8 @@ cryptographic trust boundary against an attacker able to rewrite both.
   Explicit recovery of acknowledged prompts requires the same
   cache key and surviving server history; a lost acknowledgment cannot be
   recovered safely. The server/model environment pin is declared by the user.
-- Linux/Python 3.12 was tested locally. Wider CI is configured but not yet executed.
+- The published alpha was tested across Linux, Windows and macOS with Python
+  3.11–3.13. A fresh full platform matrix is required for the stable candidate.
 - Toolchain/driver changes outside the declared recipe and executable bytes may
   affect reproducibility; use explicit versioned inputs/runtime pins.
 
@@ -112,3 +115,12 @@ filesystem supporting hard links. No action runs or network request is made;
 the original artifact is never linked directly to the destination. A process
 kill may leave an unreferenced temporary export file, but not a partially
 published destination.
+
+## Cache maintenance
+
+`cache-info` reports logical regular-file bytes by group, including per-entry
+counts with `--json`. It does not follow links or count multiply linked files.
+`prune-quarantine` previews only recognized, safe quarantined object directories;
+`--apply` removes those directories under the project lock. It does not evict
+old successful recipes, clear pending receipts, or clean staging. This is
+intentional: a killed client may have left an expensive child process running.

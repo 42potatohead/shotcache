@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import http.client
 import os
 import shutil
 import subprocess
@@ -111,13 +112,27 @@ def _open(opener, url: str, *, data: bytes | None = None, timeout: float = 30):
                                     headers={"Content-Type": "application/json"} if data is not None else {})
     try:
         return opener.open(request, timeout=timeout)
-    except (urllib.error.URLError, OSError) as exc:
+    except (urllib.error.URLError, OSError, http.client.HTTPException) as exc:
         raise ShotCacheError("ComfyUI request failed; submission may have occurred.") from exc
 
 
+def _check_length(response, size: int) -> None:
+    # A bounded read can return an incomplete body without raising IncompleteRead.
+    # Chunked responses are checked by http.client itself.
+    length = response.headers.get("Content-Length")
+    if length is not None and not response.headers.get("Transfer-Encoding"):
+        require(length.isascii() and length.isdecimal() and len(length) <= 20,
+                "ComfyUI returned an invalid Content-Length.")
+        require(size == int(length), "ComfyUI response was incomplete.")
+
+
 def _json(opener, url: str, *, data: bytes | None = None, timeout: float = 30):
-    with _open(opener, url, data=data, timeout=timeout) as response:
-        payload = response.read(MAX_JSON + 1)
+    try:
+        with _open(opener, url, data=data, timeout=timeout) as response:
+            payload = response.read(MAX_JSON + 1)
+            _check_length(response, len(payload))
+    except (OSError, http.client.HTTPException) as exc:
+        raise ShotCacheError("ComfyUI response interrupted; check the server before retrying.") from exc
     require(len(payload) <= MAX_JSON, "ComfyUI response exceeds JSON limit.")
     try:
         return strict_json(payload.decode("utf-8"))
@@ -185,13 +200,17 @@ def comfy_run(action: dict, input_path: Path, output: Path,
                     "ComfyUI returned an unexpected file extension.")
             query = urllib.parse.urlencode({"filename": item["filename"], "subfolder": item.get("subfolder", ""),
                                             "type": "output"})
-            with _open(opener, base + "/view?" + query, timeout=remaining()) as response, output.open("wb") as target:
-                size = 0
-                while chunk := response.read(1024 * 1024):
-                    remaining()
-                    size += len(chunk)
-                    require(size <= MAX_ARTIFACT, "ComfyUI output exceeds 1 GiB limit.")
-                    target.write(chunk)
+            try:
+                with _open(opener, base + "/view?" + query, timeout=remaining()) as response, output.open("wb") as target:
+                    size = 0
+                    while chunk := response.read(1024 * 1024):
+                        remaining()
+                        size += len(chunk)
+                        require(size <= MAX_ARTIFACT, "ComfyUI output exceeds 1 GiB limit.")
+                        target.write(chunk)
+                    _check_length(response, size)
+            except http.client.HTTPException as exc:
+                raise ShotCacheError("ComfyUI artifact download interrupted; resume the acknowledged job.") from exc
             require(size > 0, "ComfyUI returned an empty output.")
             return
         time.sleep(min(.25, remaining()))

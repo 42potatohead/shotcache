@@ -153,6 +153,40 @@ class ProjectTest(unittest.TestCase):
                 export_artifact(self.project(), "b:result", self.root / "export.txt")
         self.assertFalse((self.root / "export.txt").exists())
 
+    def test_invalid_manifest_json_and_action_type_have_clean_errors(self):
+        for text in ('{"version":1,"nodes":{"a":{"action":{"type":[]},"outputs":{"r":"r"}}}}',
+                     '{"version":1,"nodes":{},"overflow":1e400}',
+                     r'{"version":1,"nodes":{},"bad":"☃\ud800"}'):
+            with self.subTest(text=text):
+                self.file.write_text(text, encoding="utf-8")
+                result = subprocess.run([sys.executable, "-m", "shotcache", "plan", "-f", str(self.file)],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+
+    def test_malformed_report_recovers_cleanly(self):
+        self.execute()
+        report_file = self.root / ".shotcache/last-run.json"
+        report_file.write_text(json.dumps({"schema": 1, "status": "success", "elapsed_seconds": 0,
+                                           "nodes": [{"node": [], "status": "HIT"}]}))
+        result = subprocess.run([sys.executable, "-m", "shotcache", "report", "-f", str(self.file)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(self.statuses(self.execute()), ["HIT", "HIT"])
+
+    def test_maintenance_cli(self):
+        self.execute()
+        for verb in ("cache-info", "prune-quarantine"):
+            result = subprocess.run([sys.executable, "-m", "shotcache", verb, "-f", str(self.file), "--json"],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            data = json.loads(result.stdout)
+            if verb == "cache-info":
+                self.assertEqual(data["objects"]["entries"], 2)
+            else:
+                self.assertFalse(data["applied"])
+
     def test_content_not_mtime(self):
         first = self.execute()
         os.utime(self.root / "source.txt", None)
