@@ -1,7 +1,9 @@
 """DAG planning, selective execution, atomic artifact publication and reporting."""
 from __future__ import annotations
 
+import os
 import shutil
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -102,6 +104,51 @@ def plan(project: Project, targets: list[str] | None = None) -> list[dict]:
             reason = explain_miss(reason, fingerprints_now, previous.get(node_id))
         rows.append({"node": node_id, "status": status, "key": key, "reason": reason})
     return rows
+
+
+def export_artifact(project: Project, reference: str, destination: Path) -> Path:
+    """Copy an up-to-date verified artifact without running any action."""
+    parts = reference.split(":")
+    require(len(parts) == 2 and parts[0] in project.nodes,
+            "Export requires an existing NODE:OUTPUT reference.")
+    node_id, label = parts
+    node = project.nodes[node_id]
+    require(label in node.outputs, f"{node_id}: unknown output {label}.")
+    cache = Cache(project.root)
+    require(cache.root.is_dir(), "No cache yet; run the target first.")
+    # Resolve the parent but not the final component, so even broken destination
+    # symlinks count as an existing destination rather than an overwrite.
+    target = destination.parent.resolve() / destination.name
+    require(target.parent.is_dir(), "Export destination directory must exist.")
+    require(not target.is_relative_to(cache.root.resolve()),
+            "Export destination must be outside the cache.")
+    require(not target.exists() and not target.is_symlink(),
+            "Export destination already exists; choose another filename.")
+    with cache.lock():
+        row = next(r for r in plan(project, [node_id]) if r["node"] == node_id)
+        require(row["status"] == "HIT",
+                f"{node_id}: no current verified artifact; run the target first.")
+        key = row["key"]
+        hashes, _ = cache.inspect(node, key)
+        require(hashes is not None, "Cache artifact changed during export.")
+        source = cache.artifact(key, node.outputs[label])
+        fd, name = tempfile.mkstemp(prefix=".shotcache-export-", dir=target.parent)
+        temporary = Path(name)
+        try:
+            with os.fdopen(fd, "wb") as output, source.open("rb") as input_stream:
+                shutil.copyfileobj(input_stream, output)
+                output.flush()
+                os.fsync(output.fileno())
+            require(digest_file(temporary) == hashes[label], "Cache artifact changed during export.")
+            # Publish the completed copy without a check-then-overwrite race.
+            # Linking a private copy (not the cache object) keeps later edits independent.
+            try:
+                os.link(temporary, target)
+            except FileExistsError as exc:
+                raise ShotCacheError("Export destination already exists; choose another filename.") from exc
+        finally:
+            temporary.unlink(missing_ok=True)
+    return target
 
 
 def _snapshot(path: Path, target: Path, expected: str) -> Path:

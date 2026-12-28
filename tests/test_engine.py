@@ -8,9 +8,10 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
-from shotcache.engine import plan, run
+from shotcache.engine import export_artifact, plan, run
 from shotcache.model import ShotCacheError, load_project
 from shotcache.storage import Cache
 
@@ -57,6 +58,100 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual(self.statuses(self.execute()), ["BUILT", "BUILT"])
         (self.root / "source.txt").write_text("first")
         self.assertEqual(self.statuses(self.execute()), ["HIT", "HIT"])
+
+    def test_export_cli_copies_verified_artifact_without_running(self):
+        report = self.execute()
+        before = (self.root / ".shotcache/last-run.json").read_bytes()
+        target = self.root / "export with spaces.txt"
+        result = subprocess.run(
+            [sys.executable, "-m", "shotcache", "export", "-f", str(self.file),
+             "b:result", str(target)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(target.read_text(), "first")
+        self.assertEqual((self.root / ".shotcache/last-run.json").read_bytes(), before)
+        target.write_text("edited")
+        self.assertEqual((self.root / report["nodes"][1]["outputs"]["result"]).read_text(), "first")
+        self.assertEqual(self.statuses(self.execute()), ["HIT", "HIT"])
+
+    def test_export_rejects_cold_stale_and_corrupt_artifacts(self):
+        target = self.root / "export.txt"
+        with self.assertRaisesRegex(ShotCacheError, "No cache"):
+            export_artifact(self.project(), "b:result", target)
+        report = self.execute()
+        (self.root / "source.txt").write_text("changed")
+        with self.assertRaisesRegex(ShotCacheError, "no current verified"):
+            export_artifact(self.project(), "b:result", target)
+        (self.root / "source.txt").write_text("first")
+        (self.root / report["nodes"][1]["outputs"]["result"]).write_text("corrupt")
+        with self.assertRaisesRegex(ShotCacheError, "no current verified"):
+            export_artifact(self.project(), "b:result", target)
+        self.assertFalse(target.exists())
+
+    def test_export_never_uses_stale_last_run_report(self):
+        self.execute()
+        self.execute("a")
+        target = self.root / "export.txt"
+        export_artifact(self.project(), "b:result", target)
+        self.assertEqual(target.read_text(), "first")
+
+    def test_export_refuses_overwrite_or_cache_destination(self):
+        self.execute()
+        target = self.root / "existing.txt"
+        target.write_text("keep")
+        with self.assertRaisesRegex(ShotCacheError, "already exists"):
+            export_artifact(self.project(), "b:result", target)
+        self.assertEqual(target.read_text(), "keep")
+        with self.assertRaisesRegex(ShotCacheError, "outside the cache"):
+            export_artifact(self.project(), "b:result", self.root / ".shotcache/export.txt")
+        with self.assertRaisesRegex(ShotCacheError, "directory must exist"):
+            export_artifact(self.project(), "b:result", self.root / "missing/export.txt")
+        for reference in ("a", "missing:result", "b:missing", "b:result:extra"):
+            with self.subTest(reference=reference), self.assertRaises(ShotCacheError):
+                export_artifact(self.project(), reference, self.root / "new.txt")
+
+    @unittest.skipIf(os.name == "nt", "Windows symlinks may require developer mode")
+    def test_export_rejects_symlink_destinations(self):
+        self.execute()
+        target = self.root / "link.txt"
+        target.symlink_to(self.root / "missing.txt")
+        with self.assertRaisesRegex(ShotCacheError, "already exists"):
+            export_artifact(self.project(), "b:result", target)
+        self.assertFalse((self.root / "missing.txt").exists())
+        alias = self.root / "cache-alias"
+        alias.symlink_to(self.root / ".shotcache", target_is_directory=True)
+        with self.assertRaisesRegex(ShotCacheError, "outside the cache"):
+            export_artifact(self.project(), "b:result", alias / "file.txt")
+
+    def test_export_does_not_publish_bad_copy(self):
+        self.execute()
+        target = self.root / "export.txt"
+        with patch("shotcache.engine.shutil.copyfileobj", side_effect=lambda src, dst: dst.write(b"bad")):
+            with self.assertRaisesRegex(ShotCacheError, "changed during export"):
+                export_artifact(self.project(), "b:result", target)
+        self.assertFalse(target.exists())
+        self.assertEqual(list(self.root.glob(".shotcache-export-*")), [])
+
+    def test_export_destination_race_does_not_overwrite(self):
+        self.execute()
+        target = self.root / "export.txt"
+        link = os.link
+
+        def competing_write(src, dst):
+            Path(dst).write_text("someone else")
+            return link(src, dst)
+
+        with patch("shotcache.engine.os.link", side_effect=competing_write):
+            with self.assertRaisesRegex(ShotCacheError, "already exists"):
+                export_artifact(self.project(), "b:result", target)
+        self.assertEqual(target.read_text(), "someone else")
+        self.assertEqual(list(self.root.glob(".shotcache-export-*")), [])
+
+    def test_export_respects_project_lock(self):
+        self.execute()
+        with Cache(self.root).lock():
+            with self.assertRaisesRegex(ShotCacheError, "Another build"):
+                export_artifact(self.project(), "b:result", self.root / "export.txt")
+        self.assertFalse((self.root / "export.txt").exists())
 
     def test_content_not_mtime(self):
         first = self.execute()

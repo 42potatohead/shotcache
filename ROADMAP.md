@@ -1,0 +1,57 @@
+# ShotCache roadmap
+
+ShotCache exists to avoid redoing creative work that is already complete.
+The core promise is a dependable local cache that fits an existing pipeline,
+not another editor or a hosted generation service.
+
+## v0.1: useful local preview
+
+- [x] Versioned manifest, dependency graph, plan/run/report CLI.
+- [x] Hash-verified artifacts, selective rebuilding, interruption recovery.
+- [x] Real FFmpeg demo and mock-tested opt-in ComfyUI adapter.
+- [x] Explicit, verified artifact export without rerunning actions.
+- [ ] Validate installed wheel and platform matrix (Linux, Windows, macOS).
+- [ ] Add practical image/video transforms, reject incompatible concatenation
+  inputs before writing a result.
+- [ ] Document a real ComfyUI + FFmpeg workflow and validate it on a live
+  local GPU; retain a CPU-only smoke test for CI.
+- [ ] Publish a tagged pre-release after checking package-name availability,
+  install from its packaged wheel in a clean environment and document
+  upgrade/uninstall. No registry publication before maintainer approval.
+
+Release gate: all supported matrix jobs pass, clean installation works, demo
+rebuild and recovery are reproducible, and documentation states verified
+limitations. Do not imply GPU validation until a real run is recorded.
+
+## v0.2: reliable expensive jobs
+
+- [ ] Resume a previously acknowledged ComfyUI prompt by ID without submitting
+  a duplicate; distinguish pending, failed, lost and downloaded jobs.
+- [ ] Explicit cache usage report with byte counts; dry-run, then opt-in
+  cleanup under the project lock. Never delete pending work or active outputs.
+- [ ] Human-readable reasons for cache hits/misses and portable HTML report.
+- [ ] Adapter contract and example outside the core; preserve opt-in trust.
+
+Release gate: simulated disconnects, killed clients, stale pending receipts,
+invalid artifacts and concurrent requests covered with regression tests.
+
+## v0.3: more creative workflows
+
+- [ ] Practical adapters for Blender rendering and local image generation/TTS,
+  prioritized by feedback from real users, not by number of integrations.
+- [ ] Bounded parallel builds with explicit CPU/GPU resource limits, failure
+  propagation and staging isolation.
+- [ ] Optional cache portability and storage deduplication with integrity checks.
+- [ ] Version migration rules and stable public extension interface.
+
+## Contribute
+
+Try the ten-shot demo, then report a reproducible problem or a missing operation
+from an actual project. Include your platform, tool versions, a minimal manifest
+without secrets and expected vs observed behavior. Good initial contribution
+areas: platform smoke tests, compatibility fixtures, simple media transforms,
+and documentation for a real pipeline. Discuss larger adapters or schema
+changes first to avoid duplicated effort.
+
+This roadmap is directional, not a promise of dates. Keep the core small and
+prioritize evidence from real workloads over stars or contribution counts.

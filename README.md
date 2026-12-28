@@ -99,9 +99,17 @@ shotcache run film             # exactly this target plus its prerequisites
 shotcache report --json        # actual last-run status, timings, artifact paths
 ```
 
-Open the final artifact at the path printed next to `film`. It lives in
-`.shotcache/objects/<key>/artifacts/film.mp4`. Copy it out for editing or sharing;
-modifying a cache artifact invalidates that cache object. Changing only the
+Export the final artifact to a normal file for editing or sharing:
+
+```sh
+shotcache export film:video final.mp4
+```
+
+Export verifies the current recipe and cached bytes without running commands or
+submitting jobs. It requires a cache hit, a new filename in an existing
+directory outside the cache, and a filesystem supporting hard links for atomic
+no-overwrite publication. The exported copy is independent of the cache.
+Modifying a cached artifact directly invalidates that cache object. Changing only the
 closing color rebuilds that shot and (when its output changes) the film. The
 unchanged establishing shot remains a cache hit.
 
@@ -183,14 +191,8 @@ semantics, limitations and security considerations. Review
 
 ## Roadmap
 
-- Test with real user projects (ComfyUI + FFmpeg and custom local scripts);
-  refine the manifest before stabilizing it.
-- Real image/video transforms and more robust media compatibility validation.
-- Recover previously submitted ComfyUI jobs by prompt ID without resubmission.
-- Explain cache and artifact changes in a visual report; measure actual
-  provider time/cost where safe and available.
-- Explicit artifact export and safe cache storage cleanup/deduplication.
-- Independent adapters (Diffusers, local TTS, Blender) and parallel execution.
+See [ROADMAP.md](ROADMAP.md) for release milestones, acceptance criteria and
+contribution opportunities.
 
 ## Tests
 

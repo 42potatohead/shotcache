@@ -93,3 +93,15 @@ cryptographic trust boundary against an attacker able to rewrite both.
 - Linux/Python 3.12 was tested locally. Wider CI is configured but not yet executed.
 - Toolchain/driver changes outside the declared recipe and executable bytes may
   affect reproducibility; use explicit versioned inputs/runtime pins.
+
+## Artifact export
+
+`shotcache export NODE:OUTPUT DEST` requires a verified hit for the current
+manifest and its dependencies. It locks the cache, copies the artifact with
+digest verification into a temporary file in the destination directory, then
+publishes the complete copy with an atomic no-overwrite hard link. The
+destination must not exist, must be outside the cache and must be on a
+filesystem supporting hard links. No action runs or network request is made;
+the original artifact is never linked directly to the destination. A process
+kill may leave an unreferenced temporary export file, but not a partially
+published destination.

@@ -17,3 +17,12 @@ ffmpeg -ignore_loop 1 -i docs/assets/demo.gif -vf fps=20,format=yuv420p -c:v lib
 
 For a fresh demo, use a directory that does not already exist. Timings may
 change across machines; the animation uses the measured results.
+
+Generate the 1280×640 GitHub social preview card after rasterizing the banner:
+
+```sh
+python tools/render_social_preview.py
+```
+
+Upload `social-preview.png` under the repository's Settings → Social preview.
+Committing the image itself does not set the social sharing metadata.

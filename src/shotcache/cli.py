@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .engine import plan, run
+from .engine import export_artifact, plan, run
 from .model import ShotCacheError, load_project
 from .storage import Cache
 
@@ -45,9 +45,16 @@ def main(argv: list[str] | None = None) -> int:
             cmd.add_argument("--allow-comfyui", action="store_true", help="allow local ComfyUI submissions")
             cmd.add_argument("--retry-ambiguous", action="append", default=[], metavar="NODE",
                              help="acknowledge risk and explicitly resubmit unfinished ComfyUI work")
+    export = sub.add_parser("export", help="copy a verified cached artifact without building")
+    export.add_argument("-f", "--file", type=Path, default=Path("shotcache.json"), help="manifest file")
+    export.add_argument("reference", metavar="NODE:OUTPUT", help="node and output label")
+    export.add_argument("destination", type=Path, help="new filename outside the cache")
     args = parser.parse_args(argv)
     try:
         project = load_project(args.file)
+        if args.command == "export":
+            print(export_artifact(project, args.reference, args.destination))
+            return 0
         if args.command == "plan":
             rows = plan(project, args.targets)
             if args.json:

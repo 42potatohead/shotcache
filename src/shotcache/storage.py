@@ -26,6 +26,13 @@ def digest(value: Any) -> str:
     return hashlib.sha256(canonical(value)).hexdigest()
 
 
+def flush_artifact(path: Path) -> None:
+    # Windows implements fsync via _commit/FlushFileBuffers, which needs a
+    # writable handle. POSIX can preserve support for read-only output files.
+    with path.open("r+b" if os.name == "nt" else "rb") as stream:
+        os.fsync(stream.fileno())
+
+
 def safe_file(root: Path, relative: str) -> Path:
     """Require a regular file under root; no symlinks in any component."""
     path = root
@@ -142,8 +149,7 @@ class Cache:
             # A command may hardlink to a mutable input. Reject linked outputs.
             require(path.stat().st_nlink == 1, f"{node.id}: linked output is not a standalone artifact.")
             hashes[label] = digest_file(path)
-            with path.open("rb") as stream:
-                os.fsync(stream.fileno())
+            flush_artifact(path)
         require({p.name for p in artifact_dir.iterdir()} == set(node.outputs.values()),
                 f"{node.id}: unexpected files in output directory.")
         atomic_json(stage / "receipt.json", {"key": key, "files": node.outputs, "hashes": hashes})
