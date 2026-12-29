@@ -13,7 +13,7 @@ from .model import ShotCacheError, load_project
 from .reporting import html_report, pending_jobs
 from .retention import retention_plan
 from .storage import Cache
-from .workflows import inspect_workflow
+from .workflows import import_workflow, inspect_workflow
 
 
 def _print_rows(rows: list[dict]) -> None:
@@ -45,6 +45,16 @@ def main(argv: list[str] | None = None) -> int:
     inspect = sub.add_parser("comfy-inspect", help="list node IDs and bindable inputs in an API-format workflow")
     inspect.add_argument("workflow", type=Path, help="ComfyUI API export JSON")
     inspect.add_argument("--json", action="store_true", help="machine-readable mapping (no input values)")
+    importer = sub.add_parser("comfy-import", help="scaffold a project from a ComfyUI API export")
+    importer.add_argument("workflow", type=Path)
+    importer.add_argument("directory", type=Path, metavar="NEW_DIRECTORY")
+    importer.add_argument("--runtime", required=True, help="pin the local server/model environment (not credentials)")
+    importer.add_argument("--endpoint", default="http://127.0.0.1:8188")
+    importer.add_argument("--output-node", help="saved output node ID; automatic for one SaveImage")
+    importer.add_argument("--output", default="image.png", help="output filename")
+    importer.add_argument("--shots", type=int, default=1)
+    importer.add_argument("--text", action="append", default=[], metavar="NODE:INPUT")
+    importer.add_argument("--seed", metavar="NODE:INPUT", help="optional integer seed to increment per shot")
     for verb in ("plan", "run", "report"):
         cmd = sub.add_parser(verb)
         cmd.add_argument("-f", "--file", type=Path, default=Path("shotcache.json"), help="manifest file")
@@ -106,6 +116,12 @@ def main(argv: list[str] | None = None) -> int:
                 for row in rows:
                     print(f"{json.dumps(row['node'])} {json.dumps(row['class_type'])}: "
                           + ", ".join(f"{json.dumps(k)} ({v})" for k, v in row["inputs"].items()))
+            return 0
+        if args.command == "comfy-import":
+            path = import_workflow(args.workflow, args.directory, runtime=args.runtime, endpoint=args.endpoint,
+                                   output_node=args.output_node, output=args.output, shots=args.shots,
+                                   text_fields=args.text, seed_field=args.seed)
+            print(path)
             return 0
         project = load_project(args.file)
         if args.command in {"cache-info", "prune-quarantine"}:

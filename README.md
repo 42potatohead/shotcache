@@ -28,6 +28,10 @@ For previous versions, see [the changelog](CHANGELOG.md).
 See [production integrations](docs/production-integrations.md) for manifest examples,
 trust boundaries and tested limitations. The GPU smoke uses model-free nodes, not diffusion inference.
 
+## Import a ComfyUI workflow (0.3 development)
+
+Use `shotcache comfy-import workflow.json new-project --runtime local-v1` to generate a manifest from an existing API workflow. [Import guide](docs/production-integrations.md#import-an-api-workflow-03-development).
+
 ## Parallel builds
 
 ```sh
