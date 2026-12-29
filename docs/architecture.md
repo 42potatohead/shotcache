@@ -225,3 +225,16 @@ The three per-phase JSON reports and a compact summary describe actual
 build counts and elapsed times. The final HTML report only renders the
 edited-run snapshot. Generated video and all reports contain synthetic
 demo data, not private user inputs or model-performance measurements.
+
+## Declared resource budgets (0.3 development)
+
+A node may declare `"resources": {"cpu": 2, "gpu_mib": 3000}` alongside its
+action and outputs. Set `shotcache run --jobs 4 --cpu-slots 4 --gpu-mib 6000
+--expensive-slots 2` to reserve those declared resources while each worker is
+active. Dependencies, duplicate cache keys and safe drain semantics are unchanged.
+CPU slots and GPU MiB are scheduling estimates, not enforced OS/driver limits;
+measure actual demand before enabling multi-job GPU rendering. By default the
+old one-expensive-action policy remains. Multiple expensive slots require an
+explicit GPU budget; unknown GPU-capable demand reserves the entire budget
+(and a zero budget rejects unknown GPU demand). Impossible requests fail before
+any work. Scheduling metadata never affects recipe keys.

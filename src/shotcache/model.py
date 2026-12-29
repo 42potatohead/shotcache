@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 from urllib.parse import urlsplit
@@ -110,6 +110,7 @@ class Node:
     inputs: dict[str, str]
     outputs: dict[str, str]
     action: dict
+    resources: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -368,7 +369,7 @@ def load_project(manifest: Path) -> Project:
     require(len({key.casefold() for key in data["nodes"]}) == len(data["nodes"]), "Case-insensitive duplicate node names.")
     for node_id, spec in data["nodes"].items():
         name(node_id, "node name")
-        object_fields(spec, {"action", "outputs"}, {"needs", "inputs"}, node_id)
+        object_fields(spec, {"action", "outputs"}, {"needs", "inputs", "resources"}, node_id)
         needs = spec.get("needs", [])
         require(isinstance(needs, list) and all(isinstance(n, str) for n in needs),
                 f"{node_id}: needs must be an array of node names.")
@@ -392,7 +393,12 @@ def load_project(manifest: Path) -> Project:
         require(len({key.casefold() for key in outputs}) == len(outputs), f"{node_id}: duplicate output names.")
         require(len({v.casefold() for v in outputs.values()}) == len(outputs),
                 f"{node_id}: duplicate output filenames.")
-        n = Node(node_id, tuple(sorted(needs)), inputs, outputs, spec["action"])
+        resources = object_fields(spec.get("resources", {}), set(), {"cpu", "gpu_mib"}, f"{node_id} resources")
+        if "cpu" in resources:
+            positive_number(resources["cpu"], 1, 256, "cpu slots", integer=True)
+        if "gpu_mib" in resources:
+            positive_number(resources["gpu_mib"], 0, 1048576, "gpu_mib", integer=True)
+        n = Node(node_id, tuple(sorted(needs)), inputs, outputs, spec["action"], resources)
         _validate_action(n)
         nodes[node_id] = n
 
