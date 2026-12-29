@@ -303,3 +303,26 @@ The provider-specific request shapes, response parsing, cache/receipt behavior,
 credential handling and failed responses were tested with mocked HTTPS
 transport. No live paid API requests, user API keys, or provider account
 access were used. Live provider validation remains a later release check.
+
+## Import an API workflow (0.3 development)
+
+Export a trusted ComfyUI graph in API format (not the editor JSON), then scaffold a new project:
+
+```sh
+shotcache comfy-inspect workflow.json
+shotcache comfy-import workflow.json my-project --runtime comfy-local-v1 --shots 3 --text 6:text --seed 3:seed
+shotcache plan -f my-project/shotcache.json
+shotcache run -f my-project/shotcache.json --allow-comfyui
+```
+
+Replace `6:text` and `3:seed` with actual literal fields from your graph.
+The importer copies the complete workflow, creates one independent DAG node per shot,
+and externalizes explicitly selected text fields to independent UTF-8 files.
+An optional seed selector increments the original seed per shot. Without a changed
+binding, identical recipes intentionally share a cache object. A single SaveImage
+node is detected automatically; other or multiple save nodes require
+`--output-node ID --output filename.ext`. The importer never contacts ComfyUI,
+downloads models or overwrites an existing directory. Runtime/model pins and
+server-side assets remain your responsibility.
+
+For other trusted tools, see the [external adapter protocol](adapters.md).

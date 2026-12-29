@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0
+
+- Scaffold trusted ComfyUI API exports as independently cached shot nodes.
+- Run external adapters via a versioned JSON staging contract and explicit opt-in.
+- Declare CPU slots, GPU MiB and expensive action concurrency limits.
+- Inspect live local dependency/status snapshots with a read-only dashboard.
+- Preview/apply conservative historical-object budgets and transfer verified cache objects.
+
 ## 0.2.0
 
 - Opt-in bounded parallel execution (`run --jobs N`) with dependency gating,

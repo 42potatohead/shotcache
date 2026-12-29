@@ -169,7 +169,7 @@ def _snapshot(path: Path, target: Path, expected: str) -> Path:
 def _build_node(project: Project, cache: Cache, node: Node, paths: dict[str, Path],
                 inputs: dict[str, str], deps: dict[str, dict], key: str, current: dict,
                 previous: dict, allow_commands: bool, allow_comfyui: bool,
-                allow_remote_tts: bool, retry: set[str], resume: set[str]) -> dict:
+                allow_remote_tts: bool, retry: set[str], resume: set[str], allow_adapters: bool = False) -> dict:
     node_id = node.id
     hashes, reason = cache.inspect(node, key)
     if hashes is not None:
@@ -228,7 +228,7 @@ def _build_node(project: Project, cache: Cache, node: Node, paths: dict[str, Pat
                         key, node_id, client_id, prompt_id,
                         kind=kind if kind == "tts.remote" else None,
                         provider=provider if kind == "tts.remote" else None),
-                    resume_prompt_id=resume_prompt_id, allow_remote_tts=allow_remote_tts)
+                    resume_prompt_id=resume_prompt_id, allow_remote_tts=allow_remote_tts, allow_adapters=allow_adapters)
             hashes = cache.commit(node, key, stage)
             cache.clear_pending(node_id, key=key)
         finally:
@@ -244,9 +244,14 @@ def _build_node(project: Project, cache: Cache, node: Node, paths: dict[str, Pat
 def run(project: Project, targets: list[str] | None = None, *, allow_commands: bool = False,
         allow_comfyui: bool = False, retry_ambiguous: list[str] | None = None,
         resume_pending: list[str] | None = None, allow_remote_tts: bool = False,
-        jobs: int = 1) -> dict:
+        jobs: int = 1, allow_adapters: bool = False, cpu_slots: int | None = None,
+        gpu_mib: int | None = None, expensive_slots: int = 1) -> dict:
     require(type(jobs) is int and 1 <= jobs <= 32, "jobs must be an integer between 1 and 32.")
     selected = node_selection(project, targets)
+    from .resources import Budget
+    budget = Budget(jobs if cpu_slots is None else cpu_slots, gpu_mib, expensive_slots)
+    for node_id in selected:
+        budget.validate(project.nodes[node_id])
     retry = set(retry_ambiguous or [])
     require(retry <= set(selected), "--retry-ambiguous must refer to a selected node.")
     require(all(project.nodes[n].action["type"] in {"comfyui", "tts.remote"} for n in retry),
@@ -267,10 +272,11 @@ def run(project: Project, targets: list[str] | None = None, *, allow_commands: b
         kind = project.nodes[node_id].action["type"]
         require(kind not in {"command", "blender.frame", "piper.tts"} or allow_commands,
                 f"{node_id}: {kind} actions require --allow-commands.")
+        require(kind != "adapter" or allow_adapters, f"{node_id}: adapter actions require --allow-adapters.")
         require(kind != "comfyui" or allow_comfyui, f"{node_id}: ComfyUI actions require --allow-comfyui.")
     if jobs > 1:
         return _run_parallel(project, selected, jobs, allow_commands, allow_comfyui,
-                             allow_remote_tts, retry, resume)
+                             allow_remote_tts, retry, resume, allow_adapters, budget)
     cache = Cache(project.root, create=True)
     started = time.monotonic()
     report: dict[str, Any] = {"schema": 1, "status": "running", "nodes": [],
@@ -295,7 +301,7 @@ def run(project: Project, targets: list[str] | None = None, *, allow_commands: b
                 current["fingerprints"] = fingerprints(node, inputs, deps, identity)
                 hashes = _build_node(project, cache, node, paths, inputs, deps, key, current,
                                      previous, allow_commands, allow_comfyui, allow_remote_tts,
-                                     retry, resume)
+                                     retry, resume, allow_adapters)
                 available[node_id] = result_entry(node, key, hashes)
                 current["seconds"] = round(time.monotonic() - tick, 6)
                 report["elapsed_seconds"] = round(time.monotonic() - started, 6)
@@ -317,7 +323,7 @@ def run(project: Project, targets: list[str] | None = None, *, allow_commands: b
 
 def _run_parallel(project: Project, selected: list[str], jobs: int,
                   allow_commands: bool, allow_comfyui: bool, allow_remote_tts: bool,
-                  retry: set[str], resume: set[str]) -> dict:
+                  retry: set[str], resume: set[str], allow_adapters: bool = False, budget=None) -> dict:
     """Bound concurrent ready nodes, with one shared expensive-action slot.
 
     Only the scheduler writes the report and reserves keys before dispatching.
@@ -332,7 +338,10 @@ def _run_parallel(project: Project, selected: list[str], jobs: int,
     remaining = dict.fromkeys(selected)
     active = {}
     claimed: set[str] = set()
-    expensive_active = False
+    from .resources import Budget
+    budget = budget or Budget(jobs, None, 1)
+    used = (0, 0, 0)
+    report["resources"] = budget.as_dict()
 
     def save():
         report["nodes"] = [rows[n] for n in selected if n in rows]
@@ -354,20 +363,19 @@ def _run_parallel(project: Project, selected: list[str], jobs: int,
         try:
             hashes = _build_node(project, cache, node, paths, inputs, deps, key, result,
                                  previous, allow_commands, allow_comfyui, allow_remote_tts,
-                                 retry, resume)
+                                 retry, resume, allow_adapters)
             result["seconds"] = round(time.monotonic() - tick, 6)
             return result, result_entry(node, key, hashes), None
         except (ShotCacheError, OSError, KeyboardInterrupt) as exc:
             return result, None, exc
 
     def harvest(done):
-        nonlocal expensive_active
+        nonlocal used
         # Stable order within each completion batch, independent of set iteration.
         for future in sorted(done, key=lambda f: active[f][0]):
-            index, node_id, key, expensive, tick = active.pop(future)
+            index, node_id, key, allocation, tick = active.pop(future)
             claimed.remove(key)
-            if expensive:
-                expensive_active = False
+            used = tuple(u - a for u, a in zip(used, allocation))
             try:
                 row, entry, exc = future.result()
             except Exception as exc:
@@ -400,11 +408,8 @@ def _run_parallel(project: Project, selected: list[str], jobs: int,
                         node = project.nodes[node_id]
                         if any(dep not in available for dep in node.needs):
                             continue
-                        # FFmpeg uses CPU-only adapters. Everything else is
-                        # conservatively serialized: GPU, arbitrary commands,
-                        # remote requests, Blender and Piper may be expensive.
-                        expensive = not node.action["type"].startswith("ffmpeg.")
-                        if expensive and expensive_active:
+                        allocation = budget.allocation(node)
+                        if not budget.fits(used, allocation):
                             continue
                         tick = time.monotonic()
                         row = {"node": node_id, "status": "running"}
@@ -425,10 +430,10 @@ def _run_parallel(project: Project, selected: list[str], jobs: int,
                         rows[node_id] = row
                         del remaining[node_id]
                         claimed.add(key)
-                        expensive_active |= expensive
+                        used = tuple(u + a for u, a in zip(used, allocation))
                         save()
                         future = executor.submit(worker, node, paths, inputs, deps, key, row, tick)
-                        active[future] = (index, node_id, key, expensive, tick)
+                        active[future] = (index, node_id, key, allocation, tick)
                 if active:
                     completed, _ = wait(active, return_when=FIRST_COMPLETED)
                     harvest(completed)

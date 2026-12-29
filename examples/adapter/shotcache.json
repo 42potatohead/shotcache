@@ -1,0 +1,1 @@
+{"version":1,"nodes":{"example":{"inputs":{"script":"adapter.py","text":"input.txt"},"outputs":{"text":"output.txt"},"action":{"type":"adapter","executable":"python","script":"script","runtime":"example-v1","config":{}}}}}

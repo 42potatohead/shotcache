@@ -225,3 +225,52 @@ The three per-phase JSON reports and a compact summary describe actual
 build counts and elapsed times. The final HTML report only renders the
 edited-run snapshot. Generated video and all reports contain synthetic
 demo data, not private user inputs or model-performance measurements.
+
+## Declared resource budgets (0.3 development)
+
+A node may declare `"resources": {"cpu": 2, "gpu_mib": 3000}` alongside its
+action and outputs. Set `shotcache run --jobs 4 --cpu-slots 4 --gpu-mib 6000
+--expensive-slots 2` to reserve those declared resources while each worker is
+active. Dependencies, duplicate cache keys and safe drain semantics are unchanged.
+CPU slots and GPU MiB are scheduling estimates, not enforced OS/driver limits;
+measure actual demand before enabling multi-job GPU rendering. By default the
+old one-expensive-action policy remains. Multiple expensive slots require an
+explicit GPU budget; unknown GPU-capable demand reserves the entire budget
+(and a zero budget rejects unknown GPU demand). Impossible requests fail before
+any work. Scheduling metadata never affects recipe keys.
+
+## Explicit cache budget and portability (0.3 development)
+
+Preview historical-object eviction without deleting anything:
+
+```sh
+shotcache cache-evict --max-bytes 10000000000 --older-than-days 30
+shotcache cache-evict --max-bytes 10000000000 --protect-manifest alternate.json --apply
+```
+
+The budget applies to logical bytes of committed cache objects, not total
+disk space. Only age-qualified, complete hash-verified objects outside the
+current and last-run recipe keys are eligible. List every other relevant
+manifest with `--protect-manifest` (same project root). Pending receipts,
+unresolved current keys, unsafe metadata, or an active build block eviction.
+Current/report references can prevent reaching the requested budget; the
+result reports remaining bytes. Old scratch directories and quarantine are
+not evicted. No automatic deletion on builds. Review the dry-run and keep
+backups before `--apply`; cached artifacts from unlisted manifests may need
+rebuilding.
+
+Transfer complete verified objects using a new directory bundle:
+
+```sh
+shotcache cache-pack my-bundle
+# Copy the entire my-bundle directory yourself to the other machine.
+shotcache cache-unpack my-bundle -f destination/shotcache.json
+```
+
+Copy project manifests and source files separately. The bundle contains
+cached output bytes and checksums, not input snapshots, pending jobs, secrets
+or last-run reports. Existing entries are never overwritten; same-key
+different-content conflicts and corrupt bundles are rejected. Transfer only
+trusted bundles; hashes detect corruption, not malicious receipt forgery.
+Cross-machine hits require matching recipe paths, content, runtime pins and
+executable bytes. No automatic remote synchronization is provided.

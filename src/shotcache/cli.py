@@ -13,7 +13,7 @@ from .model import ShotCacheError, load_project
 from .reporting import html_report, pending_jobs
 from .retention import retention_plan
 from .storage import Cache
-from .workflows import inspect_workflow
+from .workflows import import_workflow, inspect_workflow
 
 
 def _print_rows(rows: list[dict]) -> None:
@@ -45,6 +45,16 @@ def main(argv: list[str] | None = None) -> int:
     inspect = sub.add_parser("comfy-inspect", help="list node IDs and bindable inputs in an API-format workflow")
     inspect.add_argument("workflow", type=Path, help="ComfyUI API export JSON")
     inspect.add_argument("--json", action="store_true", help="machine-readable mapping (no input values)")
+    importer = sub.add_parser("comfy-import", help="scaffold a project from a ComfyUI API export")
+    importer.add_argument("workflow", type=Path)
+    importer.add_argument("directory", type=Path, metavar="NEW_DIRECTORY")
+    importer.add_argument("--runtime", required=True, help="pin the local server/model environment (not credentials)")
+    importer.add_argument("--endpoint", default="http://127.0.0.1:8188")
+    importer.add_argument("--output-node", help="saved output node ID; automatic for one SaveImage")
+    importer.add_argument("--output", default="image.png", help="output filename")
+    importer.add_argument("--shots", type=int, default=1)
+    importer.add_argument("--text", action="append", default=[], metavar="NODE:INPUT")
+    importer.add_argument("--seed", metavar="NODE:INPUT", help="optional integer seed to increment per shot")
     for verb in ("plan", "run", "report"):
         cmd = sub.add_parser(verb)
         cmd.add_argument("-f", "--file", type=Path, default=Path("shotcache.json"), help="manifest file")
@@ -56,6 +66,10 @@ def main(argv: list[str] | None = None) -> int:
             cmd.add_argument("targets", nargs="*", help="optional node targets (include prerequisites)")
         if verb == "run":
             cmd.add_argument("--jobs", type=int, default=1, metavar="N", help="parallel ready-node limit (1–32; default 1)")
+            cmd.add_argument("--cpu-slots", type=int, help="declared CPU scheduling slots; defaults to jobs")
+            cmd.add_argument("--gpu-mib", type=int, help="declared GPU memory budget in MiB")
+            cmd.add_argument("--expensive-slots", type=int, default=1, help="concurrent expensive actions (default 1)")
+            cmd.add_argument("--allow-adapters", action="store_true", help="allow trusted external adapter programs")
             cmd.add_argument("--allow-commands", action="store_true", help="allow arbitrary trusted local commands")
             cmd.add_argument("--allow-comfyui", action="store_true", help="allow local ComfyUI submissions")
             cmd.add_argument("--allow-remote-tts", action="store_true",
@@ -80,6 +94,19 @@ def main(argv: list[str] | None = None) -> int:
     retention.add_argument("--older-than-days", type=int, default=30, metavar="DAYS",
                            help="minimum age since last modification (default: 30)")
     retention.add_argument("--json", action="store_true", help="machine-readable result")
+    evict = sub.add_parser("cache-evict", help="preview or apply an explicit historical-object budget")
+    evict.add_argument("-f", "--file", type=Path, default=Path("shotcache.json"))
+    evict.add_argument("--max-bytes", type=int, required=True)
+    evict.add_argument("--older-than-days", type=int, default=30)
+    evict.add_argument("--protect-manifest", type=Path, action="append", default=[])
+    evict.add_argument("--apply", action="store_true")
+    for verb in ("cache-pack", "cache-unpack"):
+        cmd = sub.add_parser(verb, help="transfer verified complete cache objects only")
+        cmd.add_argument("-f", "--file", type=Path, default=Path("shotcache.json"))
+        cmd.add_argument("directory", type=Path)
+    dashboard = sub.add_parser("dashboard", help="serve a local read-only live build dashboard")
+    dashboard.add_argument("-f", "--file", type=Path, default=Path("shotcache.json"))
+    dashboard.add_argument("--port", type=int, default=0, help="loopback port (default: automatic)")
     pending = sub.add_parser("pending", help="inspect unresolved job receipts without submission")
     pending.add_argument("-f", "--file", type=Path, default=Path("shotcache.json"), help="manifest file")
     pending.add_argument("--json", action="store_true", help="machine-readable result")
@@ -107,7 +134,28 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"{json.dumps(row['node'])} {json.dumps(row['class_type'])}: "
                           + ", ".join(f"{json.dumps(k)} ({v})" for k, v in row["inputs"].items()))
             return 0
+        if args.command == "comfy-import":
+            path = import_workflow(args.workflow, args.directory, runtime=args.runtime, endpoint=args.endpoint,
+                                   output_node=args.output_node, output=args.output, shots=args.shots,
+                                   text_fields=args.text, seed_field=args.seed)
+            print(path)
+            return 0
+        if args.command == "dashboard":
+            from .dashboard import serve
+            serve(args.file, args.port)
+            return 0
         project = load_project(args.file)
+        if args.command in {"cache-evict", "cache-pack", "cache-unpack"}:
+            from .cache_management import evict, pack, unpack
+            if args.command == "cache-evict":
+                result = evict(project, max_bytes=args.max_bytes, older_than_days=args.older_than_days,
+                               other_manifests=args.protect_manifest, apply=args.apply)
+            elif args.command == "cache-pack":
+                result = pack(project, args.directory)
+            else:
+                result = unpack(project, args.directory)
+            print(json.dumps(result, indent=2))
+            return 0
         if args.command in {"cache-info", "prune-quarantine"}:
             cache = Cache(project.root)
             if args.command == "cache-info":
@@ -168,7 +216,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "run":
             report = run(project, args.targets, allow_commands=args.allow_commands, allow_comfyui=args.allow_comfyui,
                          retry_ambiguous=args.retry_ambiguous, resume_pending=args.resume_pending,
-                         allow_remote_tts=args.allow_remote_tts, jobs=args.jobs)
+                         allow_remote_tts=args.allow_remote_tts, jobs=args.jobs, allow_adapters=args.allow_adapters,
+                         cpu_slots=args.cpu_slots, gpu_mib=args.gpu_mib, expensive_slots=args.expensive_slots)
             if args.json:
                 print(json.dumps(report, indent=2))
             else:
