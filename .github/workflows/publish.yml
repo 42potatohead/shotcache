@@ -26,8 +26,8 @@ jobs:
             --pattern 'shotcache-0.2.0a1.tar.gz'
           cd dist
           sha256sum --check --strict <<'CHECKSUMS'
-          6c4249c3e944b6273fe3a6e5455cdf7f5444028a94f929d2d227e32ac9d06609  shotcache-0.2.0a1-py3-none-any.whl
-          7b971a5eb467d2d29bec33182b2abe4a7209a6c7df765c17deda062e9d8c1da9  shotcache-0.2.0a1.tar.gz
+          1afd6aac9c9b9f46f47d944bc4256b7d0eeae6c29d761122c3f10fa50c616d5c  shotcache-0.2.0a1-py3-none-any.whl
+          470a446e496a0bd3a275c7345bb3bc6ab70f685756df4a257ce554812fd4188a  shotcache-0.2.0a1.tar.gz
           CHECKSUMS
       - name: Publish using PyPI Trusted Publishing
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1

@@ -13,7 +13,7 @@ from unittest.mock import patch
 from shotcache.engine import run
 from shotcache.model import ShotCacheError, load_project
 from shotcache.retention import retention_plan
-from shotcache.storage import Cache
+from shotcache.storage import Cache, unsafe_link
 
 
 class RetentionTest(unittest.TestCase):
@@ -48,7 +48,13 @@ class RetentionTest(unittest.TestCase):
     def age(path):
         then = time.time() - 45 * 86400
         for file in [*path.rglob("*"), path]:
-            os.utime(file, (then, then), follow_symlinks=False)
+            # Windows Python versions do not all support utime without following
+            # links. These fixtures are ordinary files/directories; never age a link.
+            if os.utime in os.supports_follow_symlinks:
+                os.utime(file, (then, then), follow_symlinks=False)
+            else:
+                assert not unsafe_link(file)
+                os.utime(file, (then, then))
 
     def history(self):
         first = self.build()
