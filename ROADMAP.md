@@ -15,7 +15,7 @@ not another editor or a hosted generation service.
   concatenation inputs with a metadata preflight.
 - [x] Document and execute a model-free ComfyUI + FFmpeg recovery workflow
   on a real local CPU server.
-- [ ] Validate the same workflow on a live GPU; retain CPU and mock tests.
+- [x] Validate the same workflow on a live GPU; retain CPU and mock tests.
 - [x] Publish a tagged pre-release after checking package-name availability,
   install from its packaged wheel in a clean environment and document
   upgrade/uninstall. No registry publication before maintainer approval.
@@ -25,25 +25,49 @@ Stable 0.1 release preparation:
   Windows reparse points.
 - [x] Never commit a truncated ComfyUI artifact; preserve its receipt for resume.
 - [x] Cache storage usage and dry-run/explicit quarantine-only cleanup.
-- [ ] Re-run installed-wheel matrix with FFmpeg available on every OS.
-- [ ] Verify a real model-free GPU recovery workflow.
-- [ ] Review candidate and publish new immutable 0.1.0 artifacts to GitHub/PyPI.
+- [x] Re-run the installed-wheel Linux/Windows Python 3.11–3.13 matrix with
+  FFmpeg available; all six main jobs passed.
+- [ ] Complete macOS 3.13 validation (not in the mandatory matrix after runner
+  cancellations; prior 3.11/3.12 application-code runs passed).
+- [x] Verify a real model-free GPU recovery workflow on Windows RTX 3060.
+- [x] Review candidate and publish new immutable 0.1.0 artifacts to GitHub/PyPI.
 
-Release gate: all supported matrix jobs pass, clean installation works, demo
-rebuild and recovery are reproducible, and documentation states verified
-limitations. Do not imply GPU validation until a real run is recorded.
+Stable release gate: the mandatory Linux/Windows matrix passes, clean
+installation works, demo rebuild and recovery are reproducible, documentation
+states platform limitations, and a live GPU run is recorded and reviewed.
+Do not imply GPU validation or publish stable artifacts before that evidence.
 
-## v0.2: reliable expensive jobs
+## v0.2: production integrations and reliable expensive jobs
+
+0.1.0 is stable on GitHub and PyPI; 0.2.0a1 remains the published experimental preview until the 0.2 release gates pass.
+
+- [x] One-command, offline packaged synthetic media demo with cold/warm
+  builds, selective rebuilds, no-overwrite verified export and local reports.
 
 - [x] Explicit collection of a previously acknowledged ComfyUI prompt with
   the same recipe key, without duplicate submission (real CPU server and mock-tested).
-- [ ] Distinguish running, failed and lost server jobs in a richer report;
-  test acknowledged recovery on a live server.
+- [x] Distinguish queued/running/completed/failed and not-found snapshots for
+  matching acknowledged jobs with explicit read-only server queries.
+- [ ] Validate pending diagnostics against a live GPU server.
 - [x] Explicit cache usage report with byte counts; dry-run, then opt-in
   quarantine-only cleanup under the project lock.
-- [ ] Safe retention policy for old successful cache objects and orphaned stages;
-  never delete pending work or active outputs.
-- [ ] Human-readable reasons for cache hits/misses and portable HTML report.
+- [x] Advisory retention planning for old successful cache objects and stages,
+  with current and reported keys protected and conservative holds on unresolved
+  recovery state; no deletion.
+- [ ] Design and validate an explicit retention/eviction policy that accounts
+  for multiple manifests and protects pending work and active/detached actions.
+  Until then historical objects and stages are not automatically removed.
+- [x] Human-readable reasons for cache hits/misses and portable HTML report.
+- [x] Reusable ComfyUI API workflow bindings, value-free inspection, and selective
+  per-shot prompt/seed invalidation.
+- [x] Trusted packed-scene Blender frame rendering with independent frame nodes.
+- [x] Explicit local Piper models/configuration and per-segment narration, WAV
+  assembly and picture-duration narration muxing.
+- [x] Optional user-key Gemini/ElevenLabs TTS with paid-network opt-in and
+  ambiguous request receipts; validated using fake provider responses only.
+- [ ] Live hosted TTS validation using separately authorized API requests.
+- [ ] Review production tests across supported OSes and a real GPU workflow.
+- [x] Opt-in bounded parallel execution with dependency gating, one expensive-action slot, same-key deduplication and failure/interrupt draining.
 - [ ] Adapter contract and example outside the core; preserve opt-in trust.
 
 Release gate: simulated disconnects, killed clients, stale pending receipts,
@@ -51,10 +75,9 @@ invalid artifacts and concurrent requests covered with regression tests.
 
 ## v0.3: more creative workflows
 
-- [ ] Practical adapters for Blender rendering and local image generation/TTS,
-  prioritized by feedback from real users, not by number of integrations.
-- [ ] Bounded parallel builds with explicit CPU/GPU resource limits, failure
-  propagation and staging isolation.
+- [ ] Broader Blender animation ranges/asset staging and additional image/TTS
+  backends, prioritized by feedback from real users.
+- [ ] Advanced scheduling with explicit CPU/GPU memory budgets and cross-project resource limits.
 - [ ] Optional cache portability and storage deduplication with integrity checks.
 - [ ] Version migration rules and stable public extension interface.
 

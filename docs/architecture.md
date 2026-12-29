@@ -55,11 +55,22 @@ or declared inputs change.
 
 Plans never submit jobs or execute actions (they read local files and locate
 executables on PATH). The built-in FFmpeg adapters accept structured local
-settings and MP4 dependency artifacts only, not arbitrary FFmpeg switches.
+settings and declared local media artifacts, not arbitrary FFmpeg switches.
 Command actions are disabled by default: `--allow-commands` runs arbitrary trusted
 programs, not a sandbox, and programs may access the network or modify arbitrary
 files. Only a small environment allowlist is inherited; secrets are never
 passed through an automatic credential facility. Don't run untrusted manifests.
+Blender frame and local Piper adapters also require `--allow-commands`.
+They use explicit trusted scene/voice files and fixed argv, not Python scripts
+or shell commands. Blender auto-execution is disabled; scene output nodes
+can nevertheless write elsewhere. Piper supports explicitly supplied local
+eSpeak voice models/configs. Neither executable is sandboxed.
+Remote speech actions use only explicit user-selected fixed Gemini and ElevenLabs
+HTTPS endpoints and their respective environment key. A cache miss requires
+`--allow-remote-tts`; a cache hit is offline. Per-node receipts written before
+POST block automatic paid retries, including after a recipe change. Provider
+response bodies/keys are never logged. This is synchronous request handling,
+not guaranteed exactly-once billing or provider retention control.
 
 ComfyUI execution is also opt-in (`--allow-comfyui`), uses a numeric loopback HTTP
 origin (optionally ending in /api) without proxy or redirect handling, and accepts API-format workflow
@@ -93,16 +104,43 @@ cryptographic trust boundary against an attacker able to rewrite both.
   normalize MP4 video to even dimensions/square pixels/selected FPS with black
   padding, and concatenate compatible MP4 clips. Concatenation uses a metadata
   compatibility preflight; ffprobe's binary participates in the cache key.
-  This does not prove constant frame pacing of every source frame. No audio by design.
-- ComfyUI handles one saved output; no upload, remote hosts, auth, live GPU
-  verification. Model-free CPU smoke test confirmed actual server recovery.
+  This does not prove constant frame pacing of every source frame.
+  Picture actions are silent. Separate narration actions join WAV files as mono
+  PCM and mux AAC audio to MP4 with an explicit trim/pad-to-picture policy.
+- Reusable ComfyUI graph bindings replace only existing literal scalar fields;
+  prompt text comes from hashed staged files. Server-side model/reference changes
+  still require explicit pins. Inspection lists types without values and no requests.
+- Blender supports single-frame PNG output from trusted packed scenes; Piper
+  supports explicit local eSpeak ONNX/config and text inputs. They are independently cacheable actions; one expensive action per build at a time. New integrations are CPU-tested, not GPU- or
+  all-platform validated.
+- ComfyUI handles one saved output; no upload, remote hosts or auth. The model-free CPU smoke confirmed actual server recovery; release notes record GPU validation.
   Explicit recovery of acknowledged prompts requires the same
   cache key and surviving server history; a lost acknowledgment cannot be
   recovered safely. The server/model environment pin is declared by the user.
 - The published alpha was tested across Linux, Windows and macOS with Python
-  3.11–3.13. A fresh full platform matrix is required for the stable candidate.
+  3.11–3.13. The stable candidate's Linux/Windows Python 3.11–3.13 matrix
+  passed. macOS 3.13 is unverified after runner cancellations; earlier
+  macOS 3.11/3.12 application-code checks succeeded. GPU validation remains
+  a release gate.
 - Toolchain/driver changes outside the declared recipe and executable bytes may
   affect reproducibility; use explicit versioned inputs/runtime pins.
+
+## Bounded parallel execution
+
+`run --jobs N` caps concurrent ready nodes (1–32; one by default).
+Only the main scheduler writes reports and reserves content keys. Distinct
+keys use isolated staging directories; a second node with the same key waits
+for the first verified object. Dependency results are published before their
+consumers are eligible. FFmpeg CPU-only actions may overlap one expensive
+action shared across ComfyUI, Blender, Piper, hosted speech and trusted commands.
+This is a conservative per-project concurrency policy, not a GPU-memory,
+CPU-core or cross-project reservation system. No additional resource fields
+are hashed, so serial/parallel caches are interchangeable.
+
+On failure or interruption, stop dispatching and allow already active actions
+to finish or reach their own timeout. The project lock remains held until
+workers drain. Successful artifacts stay reusable; unresolved remote receipts
+remain available for explicit recovery. This is not a force-cancel guarantee.
 
 ## Artifact export
 
@@ -124,3 +162,64 @@ counts with `--json`. It does not follow links or count multiply linked files.
 `--apply` removes those directories under the project lock. It does not evict
 old successful recipes, clear pending receipts, or clean staging. This is
 intentional: a killed client may have left an expensive child process running.
+
+In v0.2, `retention-plan` takes the project lock,
+scans without traversing linked entries, and compares the newest modification
+time of each candidate with an explicit age cutoff (30 days by default).
+Missing caches remain empty; an existing cache may acquire/create the normal
+lock file. Objects must have recognized names, exact receipt/artifact structure
+and verified hashes before being labelled for review. Current-manifest and
+last-run keys, including keys from partial builds, are retained. Pending receipts
+lack historical dependency and stage ownership information, so their presence
+blocks all review candidates. Invalid pending metadata, unsafe objects,
+missing/malformed or running last-run reports and unresolved manifest keys
+also block candidate classification.
+
+The JSON result includes a list of protected keys, blockers, per-entry status
+(`keep`, `hold`, `skip`, `review`), last modification and logical bytes.
+It is a read-only audit snapshot apart from the project lock, not an eviction
+instruction. Other manifests, reactivated recipes, external references and
+detached processes are not tracked. The lock coordinates cooperating ShotCache
+operations; it does not defend against arbitrary concurrent filesystem writers.
+No apply switch exists, and no candidate is removed or relocated.
+
+## Report and pending-job diagnostics
+
+`report --html` renders a UTF-8 self-contained snapshot of the last-run report
+with escaped metadata, no scripts, no external assets and a restrictive content
+security policy. It is not an artifact integrity check.
+
+`pending` inspects local receipts, including orphaned or invalid receipts, without
+network access. `--check-server` explicitly queries only matching acknowledged
+ComfyUI jobs via numeric loopback history/queue. It does not query an ambiguous
+receipt or a changed/unavailable recipe. The build lock protects receipt
+inspection, then is released before remote reads. Running, queued, completed,
+failed, unavailable and not-found states describe a read-only snapshot, not a
+guarantee that a job is safe to submit again. No marker is cleared or written.
+
+
+## Packaged media demo (v0.2)
+
+`shotcache demo NEW_DIRECTORY` exercises the actual engine with an
+in-package manifest generator. It requires trusted local FFmpeg and ffprobe
+on PATH, using only the built-in `ffmpeg.color` and `ffmpeg.concat` actions.
+The cold and warm builds use an original manifest; the edited build uses a
+second manifest with a single changed color. They share the project cache.
+No command-action opt-in, shell invocation, remote calls, model downloads,
+external media files or GPU are required.
+
+The parent directory must exist. The demo resolves that parent and acquires
+an exclusive new directory with `mkdir`; existing files, directories and
+final-component links (even dangling links) are refused. The demo writes
+its new manifests and reports exclusively, uses the normal locked/atomic
+cache engine, and uses verified export with atomic no-overwrite publication
+for the final MP4. Failed or interrupted runs preserve diagnostics and any
+completed artifacts instead of cleaning up the destination. The exported
+file is independent of cached artifacts and requires the same hard-link
+support as ordinary export. As elsewhere, the project trust boundary assumes
+no hostile concurrent filesystem writers.
+
+The three per-phase JSON reports and a compact summary describe actual
+build counts and elapsed times. The final HTML report only renders the
+edited-run snapshot. Generated video and all reports contain synthetic
+demo data, not private user inputs or model-performance measurements.

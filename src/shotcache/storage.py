@@ -5,12 +5,13 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import shutil
 import stat
-import re
 import tempfile
+from collections.abc import Generator
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 from .model import CACHE_DIR, Node, ShotCacheError, require, strict_json
 
@@ -93,7 +94,7 @@ class Cache:
         self.report = self.root / "last-run.json"
 
     @contextlib.contextmanager
-    def lock(self) -> Iterator[None]:
+    def lock(self) -> Generator[None, None, None]:
         path = self.root / "run.lock"
         require(not unsafe_link(path), "Symlink in cache lock.")
         with path.open("a+b") as lock:
@@ -192,8 +193,14 @@ class Cache:
                 and marker.get("node") == node_id, "Invalid pending marker; inspect cache and server.")
         return marker
 
-    def mark_pending(self, key: str, node_id: str, client_id: str, prompt_id: str | None = None) -> None:
-        atomic_json(self.pending / f"{node_id}.json", {"node": node_id, "key": key, "client_id": client_id, "prompt_id": prompt_id})
+    def mark_pending(self, key: str, node_id: str, client_id: str, prompt_id: str | None = None,
+                     *, kind: str | None = None, provider: str | None = None) -> None:
+        marker = {"node": node_id, "key": key, "client_id": client_id, "prompt_id": prompt_id}
+        if kind is not None:
+            marker["kind"] = kind
+        if provider is not None:
+            marker["provider"] = provider
+        atomic_json(self.pending / f"{node_id}.json", marker)
 
     def clear_pending(self, node_id: str, *, key: str | None = None) -> None:
         marker = self.read_pending(node_id)

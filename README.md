@@ -9,16 +9,39 @@ pipelines. Keep your existing generation tools. Define the artifacts they
 produce and how they depend on one another; ShotCache reuses verified outputs
 and rebuilds only what needs to change.
 
-**Status:** [0.1.0 is stable](https://github.com/42potatohead/shotcache/releases/tag/v0.1.0)
-and available on [PyPI](https://pypi.org/project/shotcache/0.1.0/). The
-Linux/Windows Python 3.11–3.13 matrix passed. Model-free ComfyUI recovery was
-verified end to end on CPU and NVIDIA RTX 3060 Laptop GPU (CUDA 12.6);
-this is not a diffusion-model or cross-device reproducibility guarantee.
+**Status:** [0.1.0 is stable](https://github.com/42potatohead/shotcache/releases/tag/v0.1.0).
+This 0.2.0 release candidate adds production workflow integrations and
+opt-in parallel builds. The 0.2 release notes record final validation;
+local CPU integrations are exercised with Blender, model-free ComfyUI,
+Piper and FFmpeg. Hosted speech providers are experimental (mock-tested
+transport only).
 
-**Want the latest integrations?** [0.2.0a1 is an experimental preview](https://github.com/42potatohead/shotcache/releases/tag/v0.2.0a1)
-with workflow bindings, Blender, local and hosted TTS, and a
-[one-command demo](https://github.com/42potatohead/shotcache/blob/v0.2.0a1/README.md#one-command-demo-v02-alpha).
-Install it explicitly with `python -m pip install shotcache==0.2.0a1`.
+## Use it with your production tools (v0.2)
+
+- Reuse an existing ComfyUI API export with different prompts and seeds per shot.
+- Render independent frames from trusted packed Blender scenes.
+- Generate and cache local Piper voiceovers or use your own Gemini/ElevenLabs
+  API key with explicit paid-network opt-in and no automatic retries.
+- Assemble WAV narration and mux it with verified video without regenerating the picture.
+
+See [production integrations](docs/production-integrations.md) for manifest examples,
+trust boundaries and tested limitations. The GPU smoke uses model-free nodes, not diffusion inference.
+
+## Parallel builds
+
+```sh
+shotcache run --jobs 4 --allow-comfyui --allow-commands
+```
+
+The default is still sequential. `--jobs N` (1–32) bounds concurrently
+running ready nodes. CPU-only FFmpeg actions may run alongside one expensive
+action (ComfyUI, Blender, Piper, remote speech or trusted command). GPU and
+remote work never overlap with another expensive action within the build.
+Dependencies must finish first; identical recipe keys share one build.
+On failure or Ctrl-C, no further work is scheduled and in-flight work is
+drained before releasing the project lock. This can wait for an action's
+configured timeout. Limits are per build, not GPU VRAM or global resource
+quotas across multiple projects. Start with two jobs on smaller systems.
 
 ## See it work
 
@@ -33,15 +56,53 @@ from one local synthetic run, not a GPU-generation benchmark.
 
 ## Try it locally
 
+### One-command demo (v0.2)
+
+Install Python 3.11+ and make sure both `ffmpeg` and `ffprobe` are on PATH
+with FFmpeg's H.264 encoder available. In an activated virtual environment, run:
+
+```sh
+python -m pip install shotcache==0.2.0
+shotcache demo demo-run
+```
+
+No repository example scripts, GPU, model downloads, remote services, API
+credentials or `--allow-commands` flag are needed. The packaged demo creates
+ten original synthetic half-second color clips and a silent five-second
+MP4, then compares three actual builds:
+
+| Build | Artifacts built | Cache hits |
+|---|---:|---:|
+| Cold | 11 | 0 |
+| Warm | 0 | 11 |
+| Edit one shot | 2 | 9 |
+
+Watch `demo-run/film.mp4`, open `demo-run/report.html` for the final
+edited-run report, or inspect `demo-run/demo-summary.json` for all three
+runs. The original `initial.json` and final `shotcache.json` manifests
+remain available. You can then try editing another color and running
+`shotcache run -f demo-run/shotcache.json` yourself. The exported film is an
+independent copy; export to a different filename to get subsequent versions.
+
+The directory must not exist and its parent must already exist. Existing
+files, directories and destination links are refused; choose a new destination
+each time. The demo preserves diagnostic files on failure rather than deleting
+the project. Export requires a filesystem supporting hard links for atomic
+no-overwrite publication. These timings and cache counts come from actual
+synthetic CPU FFmpeg work, not a GPU benchmark. Use
+`shotcache demo another-demo --json` for the machine-readable summary.
+
+### Original example from a repository checkout
+
 Python 3.11+; install FFmpeg and ffprobe for the real media demo.
-Use a clean virtual environment for the stable release. The core has
+Use a clean virtual environment for the preview. The core has
 no third-party Python runtime dependencies.
 
 ```sh
 python -m venv .venv
 # Activate .venv (Windows: .venv\Scripts\activate; macOS/Linux: source .venv/bin/activate)
-# Install the current stable release:
-python -m pip install shotcache==0.1.0
+# Install the currently published preview:
+python -m pip install --pre shotcache
 shotcache --version
 # From a checkout of this repository:
 python examples/ten-shots/demo.py demo-run
@@ -109,6 +170,7 @@ shotcache plan                 # BUILD/HIT/WAIT; reads data, never queues work
 shotcache run                  # executes and creates a project-local cache
 shotcache run film             # exactly this target plus its prerequisites
 shotcache report --json        # actual last-run status, timings, artifact paths
+shotcache report --html > run-report.html  # self-contained, shareable snapshot
 ```
 
 Export the final artifact to a normal file for editing or sharing:
@@ -132,6 +194,9 @@ shotcache cache-info             # entries and logical bytes by storage group
 shotcache cache-info --json      # includes per-entry counts
 shotcache prune-quarantine       # dry run; no deletion
 shotcache prune-quarantine --apply
+# Unpublished v0.2 development checkout only:
+shotcache retention-plan --older-than-days 30
+shotcache retention-plan --older-than-days 30 --json
 ```
 
 Only recognized quarantined corrupt objects are eligible for removal.
@@ -140,6 +205,24 @@ abandoned staging directories are never pruned by this command. Links,
 special files and multi-linked files are excluded. Maintenance takes
 the same project lock as builds. Export important media before deleting
 anything manually.
+
+The new `retention-plan` command is **advisory only**. It lists old, complete,
+hash-verified historical objects and old staging directories for human review;
+it never deletes them and has no `--apply` option. Age means time since the
+newest modification in an entry, not its last use. Current manifest keys and
+last-run references are kept, including outputs from partial runs. If any
+pending receipt exists (including orphaned work), current keys cannot be
+resolved, or recovery metadata is missing or unsafe, no candidates are
+recommended. Unrecognized or linked files are skipped without following links.
+The command locks the project and may hash large artifacts, but runs no actions
+and contacts no remote service. Other manifests, future input reversions and
+detached child processes are not tracked by this snapshot; a candidate is
+**not** a guarantee that deletion is safe.
+
+To see an advisory review using a tiny real FFmpeg pipeline from the local
+development checkout, run `python examples/retention-review/demo.py retention-demo`.
+It creates a new synthetic project, simulates old modification times and writes a
+JSON plan, preserving every cache object.
 
 ### Turn keyframes and footage into compatible film clips
 
@@ -167,8 +250,8 @@ For an image produced by another node, declare that node in `needs` and use
 `"source": {"dependency": "keyframe:image"}`. For MP4 normalization, use
 `"type": "ffmpeg.normalize"` with a declared .mp4 source and the same
 width/height/fps fields (no seconds field; it keeps the clip's duration to
-the requested frame granularity). The built-ins deliberately omit audio;
-use a trusted command for specialized processing.
+the requested frame granularity). The picture built-ins deliberately omit audio; use the separate narration
+actions or a trusted command for specialized processing.
 
 Concatenation now probes every MP4 via ffprobe and rejects mismatched
 dimensions, sample aspect ratios or reported frame rates before writing the
@@ -239,7 +322,7 @@ workflow. The adapter retrieves exactly one saved media file from that output
 node; its extension must match the declared output. The workflow's referenced
 assets must already exist on the server. Change the runtime identifier when
 model files, custom nodes, or server settings change, and keep credentials out
-of the manifest. Model-free CUDA recovery was verified; no diffusion-model or bit-identical cross-device guarantee.
+of the manifest. The model-free smoke test checks acknowledged-job recovery; it does not establish diffusion-model or bit-identical cross-device guarantees.
 
 If a submission fails or the process dies, ShotCache **will not automatically
 submit again**. When the server previously acknowledged a prompt ID, the
@@ -258,7 +341,20 @@ exclusive per node. Other explicitly selected stages, including prerequisites,
 may execute normally. A local workflow can call external providers through
 custom nodes; ShotCache cannot prevent that.
 
-[Real-server recovery smoke test](examples/comfyui-recovery/) (model-free; verified on CPU and CUDA, GPU test requires an available device).
+Inspect pending receipts without posting another prompt:
+
+```sh
+shotcache pending
+shotcache pending --check-server   # explicitly query trusted loopback history/queue
+shotcache pending --json
+```
+
+The default is local-only. When requested, the server check reads history and
+queue only for an acknowledged receipt matching the current recipe; it never
+submits or cancels a job. A job not found in the snapshot may have completed
+between reads, so this is not proof that resubmission is safe.
+
+[Real-server recovery smoke test](examples/comfyui-recovery/) (model-free; GPU test requires an available device).
 
 ## Why another build tool?
 
