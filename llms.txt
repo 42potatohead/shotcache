@@ -1,0 +1,20 @@
+# ShotCache
+
+> Local-first incremental builds for creative media: cache independently generated shots, frames, narration, and assembly; rebuild only changed dependencies.
+
+ShotCache 0.3.0 is a Python 3.11+ CLI with no third-party Python runtime dependencies. It complements ComfyUI, FFmpeg, Blender, Piper and trusted external tools. It is not a generator, remote worker or sandbox.
+
+## Get started
+
+- [README and offline demonstration](https://github.com/42potatohead/shotcache/blob/main/README.md)
+- [CLI for AI agents](https://github.com/42potatohead/shotcache/blob/main/docs/agent-quickstart.md)
+- [Installable Agent Skill](https://github.com/42potatohead/shotcache/blob/main/skills/shotcache/SKILL.md)
+- [Package and release notes](https://pypi.org/project/shotcache/)
+- [Changelog](https://github.com/42potatohead/shotcache/blob/main/CHANGELOG.md)
+
+## Reference
+
+- [Architecture, safety boundaries, cache semantics](https://github.com/42potatohead/shotcache/blob/main/docs/architecture.md)
+- [ComfyUI workflow import, Blender and TTS integrations](https://github.com/42potatohead/shotcache/blob/main/docs/production-integrations.md)
+- [External adapter protocol](https://github.com/42potatohead/shotcache/blob/main/docs/adapters.md)
+- [Contributing](https://github.com/42potatohead/shotcache/blob/main/CONTRIBUTING.md)
