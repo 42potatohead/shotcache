@@ -276,6 +276,18 @@ def _validate_action(node: Node) -> None:
             positive_number(action["threads"], 1, 256, "threads", integer=True)
         if "timeout" in action:
             positive_number(action["timeout"], 1, 86400, "timeout")
+    elif kind == "adapter":
+        object_fields(action, {"type", "executable", "runtime", "config"}, {"script", "timeout"}, label)
+        require(isinstance(action["executable"], str) and bool(action["executable"])
+                and "\x00" not in action["executable"], f"{label}: invalid executable.")
+        require(isinstance(action["runtime"], str) and bool(action["runtime"].strip()),
+                f"{label}: runtime must pin adapter and external dependencies.")
+        require(isinstance(action["config"], dict), f"{label}: config must be a JSON object.")
+        if "script" in action:
+            require(isinstance(action["script"], str) and action["script"] in node.inputs,
+                    f"{label}: script must name a declared input.")
+        if "timeout" in action:
+            positive_number(action["timeout"], 1, 86400, "timeout")
     elif kind == "command":
         object_fields(action, {"type", "argv"}, {"timeout"}, label)
         argv = action["argv"]

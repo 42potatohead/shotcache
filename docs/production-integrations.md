@@ -324,3 +324,5 @@ node is detected automatically; other or multiple save nodes require
 `--output-node ID --output filename.ext`. The importer never contacts ComfyUI,
 downloads models or overwrites an existing directory. Runtime/model pins and
 server-side assets remain your responsibility.
+
+For other trusted tools, see the [external adapter protocol](adapters.md).

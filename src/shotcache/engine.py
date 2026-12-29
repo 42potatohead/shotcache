@@ -169,7 +169,7 @@ def _snapshot(path: Path, target: Path, expected: str) -> Path:
 def _build_node(project: Project, cache: Cache, node: Node, paths: dict[str, Path],
                 inputs: dict[str, str], deps: dict[str, dict], key: str, current: dict,
                 previous: dict, allow_commands: bool, allow_comfyui: bool,
-                allow_remote_tts: bool, retry: set[str], resume: set[str]) -> dict:
+                allow_remote_tts: bool, retry: set[str], resume: set[str], allow_adapters: bool = False) -> dict:
     node_id = node.id
     hashes, reason = cache.inspect(node, key)
     if hashes is not None:
@@ -228,7 +228,7 @@ def _build_node(project: Project, cache: Cache, node: Node, paths: dict[str, Pat
                         key, node_id, client_id, prompt_id,
                         kind=kind if kind == "tts.remote" else None,
                         provider=provider if kind == "tts.remote" else None),
-                    resume_prompt_id=resume_prompt_id, allow_remote_tts=allow_remote_tts)
+                    resume_prompt_id=resume_prompt_id, allow_remote_tts=allow_remote_tts, allow_adapters=allow_adapters)
             hashes = cache.commit(node, key, stage)
             cache.clear_pending(node_id, key=key)
         finally:
@@ -244,7 +244,7 @@ def _build_node(project: Project, cache: Cache, node: Node, paths: dict[str, Pat
 def run(project: Project, targets: list[str] | None = None, *, allow_commands: bool = False,
         allow_comfyui: bool = False, retry_ambiguous: list[str] | None = None,
         resume_pending: list[str] | None = None, allow_remote_tts: bool = False,
-        jobs: int = 1) -> dict:
+        jobs: int = 1, allow_adapters: bool = False) -> dict:
     require(type(jobs) is int and 1 <= jobs <= 32, "jobs must be an integer between 1 and 32.")
     selected = node_selection(project, targets)
     retry = set(retry_ambiguous or [])
@@ -267,10 +267,11 @@ def run(project: Project, targets: list[str] | None = None, *, allow_commands: b
         kind = project.nodes[node_id].action["type"]
         require(kind not in {"command", "blender.frame", "piper.tts"} or allow_commands,
                 f"{node_id}: {kind} actions require --allow-commands.")
+        require(kind != "adapter" or allow_adapters, f"{node_id}: adapter actions require --allow-adapters.")
         require(kind != "comfyui" or allow_comfyui, f"{node_id}: ComfyUI actions require --allow-comfyui.")
     if jobs > 1:
         return _run_parallel(project, selected, jobs, allow_commands, allow_comfyui,
-                             allow_remote_tts, retry, resume)
+                             allow_remote_tts, retry, resume, allow_adapters)
     cache = Cache(project.root, create=True)
     started = time.monotonic()
     report: dict[str, Any] = {"schema": 1, "status": "running", "nodes": [],
@@ -295,7 +296,7 @@ def run(project: Project, targets: list[str] | None = None, *, allow_commands: b
                 current["fingerprints"] = fingerprints(node, inputs, deps, identity)
                 hashes = _build_node(project, cache, node, paths, inputs, deps, key, current,
                                      previous, allow_commands, allow_comfyui, allow_remote_tts,
-                                     retry, resume)
+                                     retry, resume, allow_adapters)
                 available[node_id] = result_entry(node, key, hashes)
                 current["seconds"] = round(time.monotonic() - tick, 6)
                 report["elapsed_seconds"] = round(time.monotonic() - started, 6)
@@ -317,7 +318,7 @@ def run(project: Project, targets: list[str] | None = None, *, allow_commands: b
 
 def _run_parallel(project: Project, selected: list[str], jobs: int,
                   allow_commands: bool, allow_comfyui: bool, allow_remote_tts: bool,
-                  retry: set[str], resume: set[str]) -> dict:
+                  retry: set[str], resume: set[str], allow_adapters: bool = False) -> dict:
     """Bound concurrent ready nodes, with one shared expensive-action slot.
 
     Only the scheduler writes the report and reserves keys before dispatching.
@@ -354,7 +355,7 @@ def _run_parallel(project: Project, selected: list[str], jobs: int,
         try:
             hashes = _build_node(project, cache, node, paths, inputs, deps, key, result,
                                  previous, allow_commands, allow_comfyui, allow_remote_tts,
-                                 retry, resume)
+                                 retry, resume, allow_adapters)
             result["seconds"] = round(time.monotonic() - tick, 6)
             return result, result_entry(node, key, hashes), None
         except (ShotCacheError, OSError, KeyboardInterrupt) as exc:

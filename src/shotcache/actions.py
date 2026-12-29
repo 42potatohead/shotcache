@@ -32,6 +32,8 @@ def executable(node: Node) -> Path | None:
         tool = "blender"
     elif kind == "piper.tts":
         tool = "piper"
+    elif kind == "adapter":
+        tool = node.action["executable"]
     elif kind == "command":
         tool = node.action["argv"][0]
     else:
@@ -247,10 +249,15 @@ def _verify_pcm_wave(path: Path) -> None:
 def execute(node: Node, *, stage: Path, inputs: dict[str, Path], deps: dict[str, Path],
             outputs: dict[str, Path], allow_commands: bool, allow_comfyui: bool,
             mark_submission: Callable[[str, str | None], None],
-            resume_prompt_id: str | None = None, allow_remote_tts: bool = False) -> None:
+            resume_prompt_id: str | None = None, allow_remote_tts: bool = False,
+            allow_adapters: bool = False) -> None:
     action = node.action
     kind = action["type"]
-    if kind == "command":
+    if kind == "adapter":
+        require(allow_adapters, "External adapter execution requires --allow-adapters.")
+        from .adapters import invoke
+        invoke(node, executable(node), stage, inputs, deps, outputs)
+    elif kind == "command":
         require(allow_commands, "Command execution requires --allow-commands (trusted manifests only).")
         argv = [str(executable(node))]
         for token in action["argv"][1:]:

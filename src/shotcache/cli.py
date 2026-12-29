@@ -66,6 +66,7 @@ def main(argv: list[str] | None = None) -> int:
             cmd.add_argument("targets", nargs="*", help="optional node targets (include prerequisites)")
         if verb == "run":
             cmd.add_argument("--jobs", type=int, default=1, metavar="N", help="parallel ready-node limit (1–32; default 1)")
+            cmd.add_argument("--allow-adapters", action="store_true", help="allow trusted external adapter programs")
             cmd.add_argument("--allow-commands", action="store_true", help="allow arbitrary trusted local commands")
             cmd.add_argument("--allow-comfyui", action="store_true", help="allow local ComfyUI submissions")
             cmd.add_argument("--allow-remote-tts", action="store_true",
@@ -184,7 +185,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "run":
             report = run(project, args.targets, allow_commands=args.allow_commands, allow_comfyui=args.allow_comfyui,
                          retry_ambiguous=args.retry_ambiguous, resume_pending=args.resume_pending,
-                         allow_remote_tts=args.allow_remote_tts, jobs=args.jobs)
+                         allow_remote_tts=args.allow_remote_tts, jobs=args.jobs, allow_adapters=args.allow_adapters)
             if args.json:
                 print(json.dumps(report, indent=2))
             else:
