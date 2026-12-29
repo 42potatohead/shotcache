@@ -5,6 +5,7 @@ import os
 import shutil
 import tempfile
 import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Any
 
@@ -165,9 +166,86 @@ def _snapshot(path: Path, target: Path, expected: str) -> Path:
     return target
 
 
+def _build_node(project: Project, cache: Cache, node: Node, paths: dict[str, Path],
+                inputs: dict[str, str], deps: dict[str, dict], key: str, current: dict,
+                previous: dict, allow_commands: bool, allow_comfyui: bool,
+                allow_remote_tts: bool, retry: set[str], resume: set[str]) -> dict:
+    node_id = node.id
+    hashes, reason = cache.inspect(node, key)
+    if hashes is not None:
+        if cache.read_pending(node_id):
+            cache.clear_pending(node_id, key=key)
+        current.update(status="HIT", reason=reason)
+    else:
+        reason = explain_miss(reason, current["fingerprints"], previous.get(node_id))
+        resume_prompt_id = None
+        if node.action["type"] == "comfyui":
+            marker = cache.read_pending(node_id)
+            if node_id in resume:
+                if marker is None or marker["key"] != key:
+                    raise ShotCacheError(f"{node_id}: no pending ComfyUI job for the current recipe.")
+                prompt_id = marker.get("prompt_id")
+                require(isinstance(prompt_id, str) and bool(prompt_id),
+                        f"{node_id}: the server did not acknowledge a prompt ID; cannot resume safely.")
+                resume_prompt_id = prompt_id
+                reason = "collecting previously acknowledged ComfyUI job"
+            elif marker:
+                require(node_id in retry,
+                        f"{node_id}: unresolved ComfyUI submission. Use --resume-pending {node_id} "
+                        f"for an acknowledged job with the same recipe, or inspect server queue/history "
+                        f"before using --retry-ambiguous {node_id} to submit again.")
+        elif node.action["type"] == "tts.remote":
+            require(allow_remote_tts,
+                    f"{node_id}: remote TTS cache miss requires --allow-remote-tts; charges may apply.")
+            marker = cache.read_pending(node_id)
+            require(marker is None or node_id in retry,
+                    f"{node_id}: unresolved remote TTS request; inspect provider usage before "
+                    f"--retry-ambiguous {node_id} acknowledges possible duplicate charges.")
+        stage = cache.start_stage()
+        try:
+            artifact_dir = stage / "artifacts"
+            artifact_dir.mkdir()
+            (stage / "work").mkdir()
+            snapshot_inputs = {
+                k: _snapshot(path, stage / "inputs" / "files" / k / path.name, inputs[k])
+                for k, path in paths.items()
+            }
+            # Copy dependency bytes into staging; a user command cannot accidentally mutate committed objects
+            # through a dependency placeholder. This trades disk I/O for integrity in the prototype.
+            snapshot_deps = {}
+            for dep_id, dep in deps.items():
+                for label, filename in dep["files"].items():
+                    source = cache.artifact(dep["key"], filename)
+                    ref = f"{dep_id}:{label}"
+                    snapshot_deps[ref] = _snapshot(
+                        source, stage / "inputs" / "deps" / dep_id / filename, dep["hashes"][label])
+            output_paths = {k: artifact_dir / filename for k, filename in node.outputs.items()}
+            provider = node.action.get("provider")
+            execute(node, stage=stage, inputs=snapshot_inputs, deps=snapshot_deps, outputs=output_paths,
+                    allow_commands=allow_commands, allow_comfyui=allow_comfyui,
+                    mark_submission=lambda client_id, prompt_id, key=key, node_id=node_id,
+                    kind=node.action["type"], provider=provider: cache.mark_pending(
+                        key, node_id, client_id, prompt_id,
+                        kind=kind if kind == "tts.remote" else None,
+                        provider=provider if kind == "tts.remote" else None),
+                    resume_prompt_id=resume_prompt_id, allow_remote_tts=allow_remote_tts)
+            hashes = cache.commit(node, key, stage)
+            cache.clear_pending(node_id, key=key)
+        finally:
+            if stage.exists() and not unsafe_link(stage):
+                shutil.rmtree(stage)
+        current.update(status="BUILT", reason=reason)
+    current["outputs"] = {label: str(cache.artifact(key, filename).relative_to(project.root))
+                          for label, filename in node.outputs.items()}
+    current["hashes"] = hashes
+    return hashes
+
+
 def run(project: Project, targets: list[str] | None = None, *, allow_commands: bool = False,
         allow_comfyui: bool = False, retry_ambiguous: list[str] | None = None,
-        resume_pending: list[str] | None = None, allow_remote_tts: bool = False) -> dict:
+        resume_pending: list[str] | None = None, allow_remote_tts: bool = False,
+        jobs: int = 1) -> dict:
+    require(type(jobs) is int and 1 <= jobs <= 32, "jobs must be an integer between 1 and 32.")
     selected = node_selection(project, targets)
     retry = set(retry_ambiguous or [])
     require(retry <= set(selected), "--retry-ambiguous must refer to a selected node.")
@@ -190,6 +268,9 @@ def run(project: Project, targets: list[str] | None = None, *, allow_commands: b
         require(kind not in {"command", "blender.frame", "piper.tts"} or allow_commands,
                 f"{node_id}: {kind} actions require --allow-commands.")
         require(kind != "comfyui" or allow_comfyui, f"{node_id}: ComfyUI actions require --allow-comfyui.")
+    if jobs > 1:
+        return _run_parallel(project, selected, jobs, allow_commands, allow_comfyui,
+                             allow_remote_tts, retry, resume)
     cache = Cache(project.root, create=True)
     started = time.monotonic()
     report: dict[str, Any] = {"schema": 1, "status": "running", "nodes": [],
@@ -212,74 +293,10 @@ def run(project: Project, targets: list[str] | None = None, *, allow_commands: b
                 key = key_for(node, inputs, deps, identity)
                 current["key"] = key
                 current["fingerprints"] = fingerprints(node, inputs, deps, identity)
-                hashes, reason = cache.inspect(node, key)
-                if hashes is not None:
-                    if cache.read_pending(node_id):
-                        cache.clear_pending(node_id, key=key)
-                    current.update(status="HIT", reason=reason)
-                else:
-                    reason = explain_miss(reason, current["fingerprints"], previous.get(node_id))
-                    resume_prompt_id = None
-                    if node.action["type"] == "comfyui":
-                        marker = cache.read_pending(node_id)
-                        if node_id in resume:
-                            if marker is None or marker["key"] != key:
-                                raise ShotCacheError(f"{node_id}: no pending ComfyUI job for the current recipe.")
-                            prompt_id = marker.get("prompt_id")
-                            require(isinstance(prompt_id, str) and bool(prompt_id),
-                                    f"{node_id}: the server did not acknowledge a prompt ID; cannot resume safely.")
-                            resume_prompt_id = prompt_id
-                            reason = "collecting previously acknowledged ComfyUI job"
-                        elif marker:
-                            require(node_id in retry,
-                                    f"{node_id}: unresolved ComfyUI submission. Use --resume-pending {node_id} "
-                                    f"for an acknowledged job with the same recipe, or inspect server queue/history "
-                                    f"before using --retry-ambiguous {node_id} to submit again.")
-                    elif node.action["type"] == "tts.remote":
-                        require(allow_remote_tts,
-                                f"{node_id}: remote TTS cache miss requires --allow-remote-tts; charges may apply.")
-                        marker = cache.read_pending(node_id)
-                        require(marker is None or node_id in retry,
-                                f"{node_id}: unresolved remote TTS request; inspect provider usage before "
-                                f"--retry-ambiguous {node_id} acknowledges possible duplicate charges.")
-                    stage = cache.start_stage()
-                    try:
-                        artifact_dir = stage / "artifacts"
-                        artifact_dir.mkdir()
-                        (stage / "work").mkdir()
-                        snapshot_inputs = {
-                            k: _snapshot(path, stage / "inputs" / "files" / k / path.name, inputs[k])
-                            for k, path in paths.items()
-                        }
-                        # Copy dependency bytes into staging; a user command cannot accidentally mutate committed objects
-                        # through a dependency placeholder. This trades disk I/O for integrity in the prototype.
-                        snapshot_deps = {}
-                        for dep_id, dep in deps.items():
-                            for label, filename in dep["files"].items():
-                                source = cache.artifact(dep["key"], filename)
-                                ref = f"{dep_id}:{label}"
-                                snapshot_deps[ref] = _snapshot(
-                                    source, stage / "inputs" / "deps" / dep_id / filename, dep["hashes"][label])
-                        output_paths = {k: artifact_dir / filename for k, filename in node.outputs.items()}
-                        provider = node.action.get("provider")
-                        execute(node, stage=stage, inputs=snapshot_inputs, deps=snapshot_deps, outputs=output_paths,
-                                allow_commands=allow_commands, allow_comfyui=allow_comfyui,
-                                mark_submission=lambda client_id, prompt_id, key=key, node_id=node_id,
-                                kind=node.action["type"], provider=provider: cache.mark_pending(
-                                    key, node_id, client_id, prompt_id,
-                                    kind=kind if kind == "tts.remote" else None,
-                                    provider=provider if kind == "tts.remote" else None),
-                                resume_prompt_id=resume_prompt_id, allow_remote_tts=allow_remote_tts)
-                        hashes = cache.commit(node, key, stage)
-                        cache.clear_pending(node_id, key=key)
-                    finally:
-                        if stage.exists() and not unsafe_link(stage):
-                            shutil.rmtree(stage)
-                    current.update(status="BUILT", reason=reason)
+                hashes = _build_node(project, cache, node, paths, inputs, deps, key, current,
+                                     previous, allow_commands, allow_comfyui, allow_remote_tts,
+                                     retry, resume)
                 available[node_id] = result_entry(node, key, hashes)
-                current["outputs"] = {label: str(cache.artifact(key, filename).relative_to(project.root))
-                                      for label, filename in node.outputs.items()}
-                current["hashes"] = hashes
                 current["seconds"] = round(time.monotonic() - tick, 6)
                 report["elapsed_seconds"] = round(time.monotonic() - started, 6)
                 atomic_json(cache.report, report)
@@ -295,4 +312,149 @@ def run(project: Project, targets: list[str] | None = None, *, allow_commands: b
         finally:
             report["elapsed_seconds"] = round(time.monotonic() - started, 6)
             atomic_json(cache.report, report)
+    return report
+
+
+def _run_parallel(project: Project, selected: list[str], jobs: int,
+                  allow_commands: bool, allow_comfyui: bool, allow_remote_tts: bool,
+                  retry: set[str], resume: set[str]) -> dict:
+    """Bound concurrent ready nodes, with one shared expensive-action slot.
+
+    Only the scheduler writes the report and reserves keys before dispatching.
+    Workers operate on private stages and immutable dependency snapshots.
+    """
+    cache = Cache(project.root, create=True)
+    started = time.monotonic()
+    report = {"schema": 1, "status": "running", "nodes": [],
+              "elapsed_seconds": 0, "selected": selected, "jobs": jobs}
+    available: dict[str, dict] = {}
+    rows: dict[str, dict] = {}
+    remaining = dict.fromkeys(selected)
+    active = {}
+    claimed: set[str] = set()
+    expensive_active = False
+
+    def save():
+        report["nodes"] = [rows[n] for n in selected if n in rows]
+        report["elapsed_seconds"] = round(time.monotonic() - started, 6)
+        atomic_json(cache.report, report)
+
+    def fail(exc, row=None, tick=None):
+        interrupted = isinstance(exc, KeyboardInterrupt)
+        message = ("Interrupted." if interrupted else str(exc) if isinstance(exc, ShotCacheError)
+                   else f"Filesystem error: {exc.strerror}.")
+        if report["status"] == "running" or interrupted:
+            report.update(status="interrupted" if interrupted else "failed", error=message)
+        if row is not None:
+            row.update(status="FAILED", reason=message, seconds=round(time.monotonic() - tick, 6))
+
+    def worker(node, paths, inputs, deps, key, row, tick):
+        # No mutation of the scheduler's visible report row while running.
+        result = dict(row)
+        try:
+            hashes = _build_node(project, cache, node, paths, inputs, deps, key, result,
+                                 previous, allow_commands, allow_comfyui, allow_remote_tts,
+                                 retry, resume)
+            result["seconds"] = round(time.monotonic() - tick, 6)
+            return result, result_entry(node, key, hashes), None
+        except (ShotCacheError, OSError, KeyboardInterrupt) as exc:
+            return result, None, exc
+
+    def harvest(done):
+        nonlocal expensive_active
+        # Stable order within each completion batch, independent of set iteration.
+        for future in sorted(done, key=lambda f: active[f][0]):
+            index, node_id, key, expensive, tick = active.pop(future)
+            claimed.remove(key)
+            if expensive:
+                expensive_active = False
+            try:
+                row, entry, exc = future.result()
+            except Exception as exc:
+                # Do not leave "running" or launch more work after an unexpected
+                # worker error. Avoid exposing arbitrary command/provider data.
+                fail(ShotCacheError(f"{node_id}: unexpected internal {type(exc).__name__}."), rows[node_id], tick)
+                continue
+            rows[node_id] = row
+            if exc is None:
+                available[node_id] = entry
+            else:
+                fail(exc, row, tick)
+
+    with cache.lock():
+        previous = previous_rows(cache)
+        save()
+        executor = ThreadPoolExecutor(max_workers=jobs, thread_name_prefix="shotcache")
+        try:
+            while remaining or active:
+                if report["status"] == "running":
+                    for index, node_id in enumerate(selected):
+                        completed = {f for f in active if f.done()}
+                        if completed:
+                            harvest(completed)
+                            save()
+                        if len(active) >= jobs or report["status"] != "running":
+                            break
+                        if node_id not in remaining:
+                            continue
+                        node = project.nodes[node_id]
+                        if any(dep not in available for dep in node.needs):
+                            continue
+                        # FFmpeg uses CPU-only adapters. Everything else is
+                        # conservatively serialized: GPU, arbitrary commands,
+                        # remote requests, Blender and Piper may be expensive.
+                        expensive = not node.action["type"].startswith("ffmpeg.")
+                        if expensive and expensive_active:
+                            continue
+                        tick = time.monotonic()
+                        row = {"node": node_id, "status": "running"}
+                        try:
+                            paths, inputs = input_hashes(project, node)
+                            deps = {n: available[n] for n in node.needs}
+                            identity = tool_identity(node)
+                            key = key_for(node, inputs, deps, identity)
+                            if key in claimed:
+                                # A matching object is already being built.
+                                # Wait, then inspect it instead of executing twice.
+                                continue
+                            row.update(key=key, fingerprints=fingerprints(node, inputs, deps, identity))
+                        except (ShotCacheError, OSError) as exc:
+                            rows[node_id] = row
+                            fail(exc, row, tick)
+                            break
+                        rows[node_id] = row
+                        del remaining[node_id]
+                        claimed.add(key)
+                        expensive_active |= expensive
+                        save()
+                        future = executor.submit(worker, node, paths, inputs, deps, key, row, tick)
+                        active[future] = (index, node_id, key, expensive, tick)
+                if active:
+                    completed, _ = wait(active, return_when=FIRST_COMPLETED)
+                    harvest(completed)
+                    save()
+                elif report["status"] != "running":
+                    break
+                else:
+                    require(not remaining, "No ready nodes; invalid dependency schedule.")
+            if report["status"] == "running":
+                report["status"] = "success"
+        except (ShotCacheError, OSError, KeyboardInterrupt) as exc:
+            fail(exc)
+        finally:
+            # Stop scheduling on failures or Ctrl-C. Wait for bounded in-flight
+            # work to finish before unlocking, so no worker can publish later.
+            while active:
+                try:
+                    completed, _ = wait(active, return_when=FIRST_COMPLETED)
+                    harvest(completed)
+                except KeyboardInterrupt as exc:
+                    fail(exc)
+            while True:
+                try:
+                    executor.shutdown(wait=True)
+                    break
+                except KeyboardInterrupt as exc:
+                    fail(exc)
+            save()
     return report

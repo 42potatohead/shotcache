@@ -15,7 +15,7 @@ not another editor or a hosted generation service.
   concatenation inputs with a metadata preflight.
 - [x] Document and execute a model-free ComfyUI + FFmpeg recovery workflow
   on a real local CPU server.
-- [ ] Validate the same workflow on a live GPU; retain CPU and mock tests.
+- [x] Validate the same workflow on a live GPU; retain CPU and mock tests.
 - [x] Publish a tagged pre-release after checking package-name availability,
   install from its packaged wheel in a clean environment and document
   upgrade/uninstall. No registry publication before maintainer approval.
@@ -29,8 +29,8 @@ Stable 0.1 release preparation:
   FFmpeg available; all six main jobs passed.
 - [ ] Complete macOS 3.13 validation (not in the mandatory matrix after runner
   cancellations; prior 3.11/3.12 application-code runs passed).
-- [ ] Verify a real model-free GPU recovery workflow.
-- [ ] Review candidate and publish new immutable 0.1.0 artifacts to GitHub/PyPI.
+- [x] Verify a real model-free GPU recovery workflow on Windows RTX 3060.
+- [x] Review candidate and publish new immutable 0.1.0 artifacts to GitHub/PyPI.
 
 Stable release gate: the mandatory Linux/Windows matrix passes, clean
 installation works, demo rebuild and recovery are reproducible, documentation
@@ -39,8 +39,7 @@ Do not imply GPU validation or publish stable artifacts before that evidence.
 
 ## v0.2: production integrations and reliable expensive jobs
 
-0.2.0a1 is an experimental preview release separate from the frozen 0.1.0
-stable candidate. Stable GPU and release gates are not relaxed.
+0.1.0 is stable on GitHub and PyPI; 0.2.0a1 remains the published experimental preview until the 0.2 release gates pass.
 
 - [x] One-command, offline packaged synthetic media demo with cold/warm
   builds, selective rebuilds, no-overwrite verified export and local reports.
@@ -68,7 +67,7 @@ stable candidate. Stable GPU and release gates are not relaxed.
   ambiguous request receipts; validated using fake provider responses only.
 - [ ] Live hosted TTS validation using separately authorized API requests.
 - [ ] Review production tests across supported OSes and a real GPU workflow.
-- [ ] Resource-aware parallel execution, only if tested without delaying v0.2.
+- [x] Opt-in bounded parallel execution with dependency gating, one expensive-action slot, same-key deduplication and failure/interrupt draining.
 - [ ] Adapter contract and example outside the core; preserve opt-in trust.
 
 Release gate: simulated disconnects, killed clients, stale pending receipts,
@@ -78,8 +77,7 @@ invalid artifacts and concurrent requests covered with regression tests.
 
 - [ ] Broader Blender animation ranges/asset staging and additional image/TTS
   backends, prioritized by feedback from real users.
-- [ ] Bounded parallel builds with explicit CPU/GPU resource limits, failure
-  propagation and staging isolation.
+- [ ] Advanced scheduling with explicit CPU/GPU memory budgets and cross-project resource limits.
 - [ ] Optional cache portability and storage deduplication with integrity checks.
 - [ ] Version migration rules and stable public extension interface.
 

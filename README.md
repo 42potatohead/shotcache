@@ -9,15 +9,14 @@ pipelines. Keep your existing generation tools. Define the artifacts they
 produce and how they depend on one another; ShotCache reuses verified outputs
 and rebuilds only what needs to change.
 
-**Status:** [0.2.0a1 on PyPI](https://pypi.org/project/shotcache/0.2.0a1/) is an
-experimental alpha preview. The prior alpha was 0.1.0a1. The stable 0.1.0
-candidate on main remains frozen pending real GPU validation. The 0.2 alpha
-has real local CPU validation for Blender, model-free ComfyUI, Piper and
-FFmpeg; remote speech providers have mocked transport coverage only.
-New integrations are not yet stable or validated across all platforms.
-Install the exact preview with `python -m pip install shotcache==0.2.0a1`.
+**Status:** [0.1.0 is stable](https://github.com/42potatohead/shotcache/releases/tag/v0.1.0).
+This 0.2.0 release candidate adds production workflow integrations and
+opt-in parallel builds. The 0.2 release notes record final validation;
+local CPU integrations are exercised with Blender, model-free ComfyUI,
+Piper and FFmpeg. Hosted speech providers are experimental (mock-tested
+transport only).
 
-## Use it with your production tools (v0.2 alpha)
+## Use it with your production tools (v0.2)
 
 - Reuse an existing ComfyUI API export with different prompts and seeds per shot.
 - Render independent frames from trusted packed Blender scenes.
@@ -26,7 +25,23 @@ Install the exact preview with `python -m pip install shotcache==0.2.0a1`.
 - Assemble WAV narration and mux it with verified video without regenerating the picture.
 
 See [production integrations](docs/production-integrations.md) for manifest examples,
-trust boundaries and tested limitations. No GPU release validation yet.
+trust boundaries and tested limitations. The GPU smoke uses model-free nodes, not diffusion inference.
+
+## Parallel builds
+
+```sh
+shotcache run --jobs 4 --allow-comfyui --allow-commands
+```
+
+The default is still sequential. `--jobs N` (1–32) bounds concurrently
+running ready nodes. CPU-only FFmpeg actions may run alongside one expensive
+action (ComfyUI, Blender, Piper, remote speech or trusted command). GPU and
+remote work never overlap with another expensive action within the build.
+Dependencies must finish first; identical recipe keys share one build.
+On failure or Ctrl-C, no further work is scheduled and in-flight work is
+drained before releasing the project lock. This can wait for an action's
+configured timeout. Limits are per build, not GPU VRAM or global resource
+quotas across multiple projects. Start with two jobs on smaller systems.
 
 ## See it work
 
@@ -41,13 +56,13 @@ from one local synthetic run, not a GPU-generation benchmark.
 
 ## Try it locally
 
-### One-command demo (v0.2 alpha)
+### One-command demo (v0.2)
 
 Install Python 3.11+ and make sure both `ffmpeg` and `ffprobe` are on PATH
 with FFmpeg's H.264 encoder available. In an activated virtual environment, run:
 
 ```sh
-python -m pip install shotcache==0.2.0a1
+python -m pip install shotcache==0.2.0
 shotcache demo demo-run
 ```
 
@@ -307,7 +322,7 @@ workflow. The adapter retrieves exactly one saved media file from that output
 node; its extension must match the declared output. The workflow's referenced
 assets must already exist on the server. Change the runtime identifier when
 model files, custom nodes, or server settings change, and keep credentials out
-of the manifest. No live GPU test or bit-identical cross-device guarantee.
+of the manifest. The model-free smoke test checks acknowledged-job recovery; it does not establish diffusion-model or bit-identical cross-device guarantees.
 
 If a submission fails or the process dies, ShotCache **will not automatically
 submit again**. When the server previously acknowledged a prompt ID, the

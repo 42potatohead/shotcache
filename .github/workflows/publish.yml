@@ -1,16 +1,16 @@
-name: Publish ShotCache 0.2.0a1 to PyPI
+name: Publish ShotCache 0.2.0 to PyPI
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   publish:
-    if: github.ref == 'refs/heads/release/v0.2.0a1'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
       name: pypi
-      url: https://pypi.org/project/shotcache/0.2.0a1/
+      url: https://pypi.org/project/shotcache/0.2.0/
     permissions:
       contents: read
       id-token: write
@@ -21,13 +21,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          gh release download v0.2.0a1 --repo "$GITHUB_REPOSITORY" --dir dist \
-            --pattern 'shotcache-0.2.0a1-py3-none-any.whl' \
-            --pattern 'shotcache-0.2.0a1.tar.gz'
+          gh release download v0.2.0 --repo "$GITHUB_REPOSITORY" --dir dist \
+            --pattern 'shotcache-0.2.0-py3-none-any.whl' \
+            --pattern 'shotcache-0.2.0.tar.gz'
           cd dist
           sha256sum --check --strict <<'CHECKSUMS'
-          1afd6aac9c9b9f46f47d944bc4256b7d0eeae6c29d761122c3f10fa50c616d5c  shotcache-0.2.0a1-py3-none-any.whl
-          470a446e496a0bd3a275c7345bb3bc6ab70f685756df4a257ce554812fd4188a  shotcache-0.2.0a1.tar.gz
+          dfb8ad018635bc1446ec1c49656a0010c59ed194bcd7decca10ff84888bf3c8f  shotcache-0.2.0-py3-none-any.whl
+          284406d145729e8964904355b31a054a74b2abea413a104f07779ba670c32c33  shotcache-0.2.0.tar.gz
           CHECKSUMS
       - name: Publish using PyPI Trusted Publishing
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1

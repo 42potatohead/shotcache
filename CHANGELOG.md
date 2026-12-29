@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0
+
+- Opt-in bounded parallel execution (`run --jobs N`) with dependency gating,
+  one shared expensive-action slot, same-key deduplication, deterministic
+  reports and safe draining of already running actions after failure or
+  interruption. Default sequential behaviour and cache keys are unchanged.
+- Extend real-server smoke test to inspect an acknowledged job, recover it,
+  verify independent media caching, and selectively rebuild after a workflow
+  binding edit. Model-free validation only; no diffusion-model claim.
+- Correct pending receipt text to include remote TTS receipts.
+
 ## 0.2.0a1 (alpha preview)
 
 - Optional bring-your-own-key Gemini and ElevenLabs narration via `tts.remote`.
@@ -26,7 +37,7 @@
   all candidates on pending work, unresolved keys or malformed recovery state.
   No eviction, remote requests or action execution.
 
-## 0.1.0 (release candidate, unpublished)
+## 0.1.0 (stable)
 
 - Reject incomplete ComfyUI transfers without committing a partial artifact.
   Resume an acknowledged job without issuing a second submission.

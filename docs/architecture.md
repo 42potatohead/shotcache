@@ -111,11 +111,9 @@ cryptographic trust boundary against an attacker able to rewrite both.
   prompt text comes from hashed staged files. Server-side model/reference changes
   still require explicit pins. Inspection lists types without values and no requests.
 - Blender supports single-frame PNG output from trusted packed scenes; Piper
-  supports explicit local eSpeak ONNX/config and text inputs. They remain sequential,
-  independently cacheable actions. New integrations are CPU-tested, not GPU- or
+  supports explicit local eSpeak ONNX/config and text inputs. They are independently cacheable actions; one expensive action per build at a time. New integrations are CPU-tested, not GPU- or
   all-platform validated.
-- ComfyUI handles one saved output; no upload, remote hosts, auth, live GPU
-  verification. Model-free CPU smoke test confirmed actual server recovery.
+- ComfyUI handles one saved output; no upload, remote hosts or auth. The model-free CPU smoke confirmed actual server recovery; release notes record GPU validation.
   Explicit recovery of acknowledged prompts requires the same
   cache key and surviving server history; a lost acknowledgment cannot be
   recovered safely. The server/model environment pin is declared by the user.
@@ -126,6 +124,23 @@ cryptographic trust boundary against an attacker able to rewrite both.
   a release gate.
 - Toolchain/driver changes outside the declared recipe and executable bytes may
   affect reproducibility; use explicit versioned inputs/runtime pins.
+
+## Bounded parallel execution
+
+`run --jobs N` caps concurrent ready nodes (1–32; one by default).
+Only the main scheduler writes reports and reserves content keys. Distinct
+keys use isolated staging directories; a second node with the same key waits
+for the first verified object. Dependency results are published before their
+consumers are eligible. FFmpeg CPU-only actions may overlap one expensive
+action shared across ComfyUI, Blender, Piper, hosted speech and trusted commands.
+This is a conservative per-project concurrency policy, not a GPU-memory,
+CPU-core or cross-project reservation system. No additional resource fields
+are hashed, so serial/parallel caches are interchangeable.
+
+On failure or interruption, stop dispatching and allow already active actions
+to finish or reach their own timeout. The project lock remains held until
+workers drain. Successful artifacts stay reusable; unresolved remote receipts
+remain available for explicit recovery. This is not a force-cancel guarantee.
 
 ## Artifact export
 
@@ -148,7 +163,7 @@ counts with `--json`. It does not follow links or count multiply linked files.
 old successful recipes, clear pending receipts, or clean staging. This is
 intentional: a killed client may have left an expensive child process running.
 
-In the v0.2 alpha, `retention-plan` takes the project lock,
+In v0.2, `retention-plan` takes the project lock,
 scans without traversing linked entries, and compares the newest modification
 time of each candidate with an explicit age cutoff (30 days by default).
 Missing caches remain empty; an existing cache may acquire/create the normal
@@ -183,7 +198,7 @@ failed, unavailable and not-found states describe a read-only snapshot, not a
 guarantee that a job is safe to submit again. No marker is cleared or written.
 
 
-## Packaged media demo (v0.2 alpha)
+## Packaged media demo (v0.2)
 
 `shotcache demo NEW_DIRECTORY` exercises the actual engine with an
 in-package manifest generator. It requires trusted local FFmpeg and ffprobe

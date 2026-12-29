@@ -1,9 +1,7 @@
-# Production integrations (v0.2 alpha preview)
+# Production integrations (v0.2)
 
 Use your own existing assets, trusted local programs, and ComfyUI API exports.
-The engine is sequential; these adapters make independent work cacheable now.
-Parallel scheduling, remote workers, service authentication and GPU validation
-are separate milestones. No inference benchmark is implied.
+The engine is sequential by default. Use `--jobs N` to overlap CPU-only FFmpeg work with one expensive action within a build. Remote workers and service authentication are separate milestones. No inference benchmark is implied.
 
 ## Reuse one ComfyUI graph for multiple shots
 
@@ -197,7 +195,7 @@ Actual CPU integrations were exercised with local Blender, Piper, ComfyUI
 (model-free nodes, no GPU inference), and FFmpeg. New adapters have not yet
 been validated on Windows/macOS or for production custom-node GPU workflows.
 
-## Bring your own hosted TTS provider (v0.2 alpha preview)
+## Bring your own hosted TTS provider (v0.2)
 
 Local Piper is optional. The `tts.remote` action uses your own API account
 and exchanges only the declared narration text and explicit voice settings
