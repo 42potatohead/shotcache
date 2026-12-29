@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "shotcache"
-version = "0.3.0.dev0"
+version = "0.3.0"
 description = "Local-first incremental builds for creative media workflows"
 readme = "PYPI_README.md"
 requires-python = ">=3.11"
@@ -24,7 +24,7 @@ classifiers = [
 Homepage = "https://github.com/42potatohead/shotcache"
 Repository = "https://github.com/42potatohead/shotcache"
 Issues = "https://github.com/42potatohead/shotcache/issues"
-Changelog = "https://github.com/42potatohead/shotcache/blob/v0.2.0/CHANGELOG.md"
+Changelog = "https://github.com/42potatohead/shotcache/blob/v0.3.0/CHANGELOG.md"
 
 [project.scripts]
 shotcache = "shotcache.cli:main"

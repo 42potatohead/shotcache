@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3 development (unreleased)
+## 0.3.0
 
 - Scaffold trusted ComfyUI API exports as independently cached shot nodes.
 - Run external adapters via a versioned JSON staging contract and explicit opt-in.

@@ -18,6 +18,15 @@ It reuses verified artifacts and rebuilds only the work that needs to change.
 - Resume collection of previously acknowledged local ComfyUI jobs without
   submitting the same job again.
 
+**0.3.0:** Import trusted ComfyUI API workflows into independent cached shot
+nodes; execute custom adapters through the versioned local JSON contract
+with explicit opt-in; declare resource budgets with `--cpu-slots`,
+`--gpu-mib` and `--expensive-slots`; inspect builds in the read-only local
+`shotcache dashboard`; and explicitly evict or transfer verified cached
+artifacts. Resource budgets are scheduling declarations, not hard hardware
+limits. Cache eviction is dry-run by default. See the project README for
+commands and limitations.
+
 **0.2.0:** Bounded parallel builds via `shotcache run --jobs N`, default
 sequential. CPU-only FFmpeg can overlap one expensive action; other GPU,
 hosted or arbitrary trusted actions are conservatively serialized within a
@@ -32,10 +41,10 @@ called without explicit opt-in.
 ComfyUI integration is optional. Only run trusted manifests and workflows.
 Command actions may execute arbitrary software; ShotCache is not a sandbox.
 
-See the [project README and quickstart](https://github.com/42potatohead/shotcache/tree/v0.2.0),
-[examples](https://github.com/42potatohead/shotcache/tree/v0.2.0/examples),
-[architecture and limitations](https://github.com/42potatohead/shotcache/blob/v0.2.0/docs/architecture.md),
-and [roadmap](https://github.com/42potatohead/shotcache/blob/v0.2.0/ROADMAP.md).
+See the [project README and quickstart](https://github.com/42potatohead/shotcache/tree/v0.3.0),
+[examples](https://github.com/42potatohead/shotcache/tree/v0.3.0/examples),
+[architecture and limitations](https://github.com/42potatohead/shotcache/blob/v0.3.0/docs/architecture.md),
+and [roadmap](https://github.com/42potatohead/shotcache/blob/v0.3.0/ROADMAP.md).
 
 MIT licensed. Report reproducible issues without private project inputs
 or credentials in the [issue tracker](https://github.com/42potatohead/shotcache/issues).
