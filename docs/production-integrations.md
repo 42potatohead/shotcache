@@ -1,7 +1,7 @@
-# Production integrations (v0.2)
+# Production integrations
 
 Use your own existing assets, trusted local programs, and ComfyUI API exports.
-The engine is sequential by default. Use `--jobs N` to overlap CPU-only FFmpeg work with one expensive action within a build. Remote workers and service authentication are separate milestones. No inference benchmark is implied.
+The engine is sequential by default. Use `--jobs N` for independent nodes. One expensive action is allowed by default; additional slots require explicit scheduling budgets as described in [architecture](architecture.md#declared-resource-budgets). Remote workers and service authentication are separate milestones. No inference benchmark is implied.
 
 ## Reuse one ComfyUI graph for multiple shots
 
@@ -198,7 +198,7 @@ submission, all warm cache hits, and selective rebuilding after a binding edit.
 Native Blender/Piper integrations on Windows/macOS and production diffusion or
 custom-node GPU workflows have not been validated.
 
-## Bring your own hosted TTS provider (v0.2)
+## Bring your own hosted TTS provider
 
 Local Piper is optional. The `tts.remote` action uses your own API account
 and exchanges only the declared narration text and explicit voice settings
@@ -304,7 +304,7 @@ credential handling and failed responses were tested with mocked HTTPS
 transport. No live paid API requests, user API keys, or provider account
 access were used. Live provider validation remains a later release check.
 
-## Import an API workflow (0.3 development)
+## Import an API workflow
 
 Export a trusted ComfyUI graph in API format (not the editor JSON), then scaffold a new project:
 
@@ -326,3 +326,7 @@ downloads models or overwrites an existing directory. Runtime/model pins and
 server-side assets remain your responsibility.
 
 For other trusted tools, see the [external adapter protocol](adapters.md).
+
+### 0.3.0 validation
+
+The exact 0.3.0 wheel was tested with an isolated local ComfyUI 0.50.0 CUDA runtime (PyTorch 2.14.1+cu126, NVIDIA RTX 3060 Laptop GPU). The model-free smoke verified acknowledged-job recovery, a 12-frame video, imported independent shots, selective rebuilds, five isolated history entries, and declared GPU budget admission. It did not test diffusion models, actual VRAM caps or live hosted TTS.

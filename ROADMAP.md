@@ -39,7 +39,7 @@ Do not imply GPU validation or publish stable artifacts before that evidence.
 
 ## v0.2: production integrations and reliable expensive jobs
 
-0.2.0 is stable on GitHub and PyPI; 0.2.0a1 is retained as the historical preview.
+0.2.0 was released on GitHub and PyPI; 0.2.0a1 is retained as the historical preview. The current stable version is 0.3.0.
 
 - [x] One-command, offline packaged synthetic media demo with cold/warm
   builds, selective rebuilds, no-overwrite verified export and local reports.
@@ -69,7 +69,7 @@ Do not imply GPU validation or publish stable artifacts before that evidence.
 - [x] Validate installed-wheel Linux/Windows Python 3.11–3.13 tests and the model-free ComfyUI RTX 3060 recovery workflow.
 - [ ] Exercise production custom-node GPU workflows and broader native-tool platform coverage.
 - [x] Opt-in bounded parallel execution with dependency gating, one expensive-action slot, same-key deduplication and failure/interrupt draining.
-- [ ] Adapter contract and example outside the core; preserve opt-in trust.
+- [x] Adapter contract and example outside the core; preserve opt-in trust (0.3).
 
 Release gate: simulated disconnects, killed clients, stale pending receipts,
 invalid artifacts and concurrent requests covered with regression tests.
@@ -78,8 +78,10 @@ invalid artifacts and concurrent requests covered with regression tests.
 
 - [ ] Broader Blender animation ranges/asset staging and additional image/TTS
   backends, prioritized by feedback from real users.
-- [ ] Advanced scheduling with explicit CPU/GPU memory budgets and cross-project resource limits.
-- [ ] Optional cache portability and storage deduplication with integrity checks.
+- [x] Declared per-build CPU/GPU scheduling budgets and expensive-action concurrency.
+- [ ] Cross-project resource limits and realistic model memory profiling.
+- [x] Verified cache pack/unpack and explicit historical-object eviction budgets.
+- [ ] Cross-project storage deduplication.
 - [ ] Version migration rules and stable public extension interface.
 
 ## Contribute
@@ -94,11 +96,14 @@ changes first to avoid duplicated effort.
 This roadmap is directional, not a promise of dates. Keep the core small and
 prioritize evidence from real workloads over stars or contribution counts.
 
-## 0.3 development branch
+## 0.3 stable release
 
 - [x] API workflow importer with explicit text/seed binding.
 - [x] External adapter protocol and opt-in executable integration.
 - [x] Declared CPU/GPU resource scheduling budgets.
 - [x] Read-only interactive local dashboard.
 - [x] Explicit historical-object eviction and verified cache directory bundles.
-- [ ] Cross-platform CI, end-to-end local GPU smoke and review before releasing.
+- [x] Cross-platform CI, model-free end-to-end local GPU smoke and review before releasing.
+- [x] Publish stable 0.3.0 on GitHub and PyPI.
+- [x] Portable Agent Skill, agent-friendly quickstart and docs index.
+- [ ] npm launcher cross-platform verification and publication.

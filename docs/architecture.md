@@ -111,7 +111,7 @@ cryptographic trust boundary against an attacker able to rewrite both.
   prompt text comes from hashed staged files. Server-side model/reference changes
   still require explicit pins. Inspection lists types without values and no requests.
 - Blender supports single-frame PNG output from trusted packed scenes; Piper
-  supports explicit local eSpeak ONNX/config and text inputs. They are independently cacheable actions; one expensive action per build at a time. New integrations are CPU-tested, not GPU- or
+  supports explicit local eSpeak ONNX/config and text inputs. They are independently cacheable actions; one expensive action per build is the default. New integrations are CPU-tested, not GPU- or
   all-platform validated.
 - ComfyUI handles one saved output; no upload, remote hosts or auth. The model-free CPU and Windows RTX 3060 smoke confirmed actual server recovery; no diffusion model inference was tested.
   Explicit recovery of acknowledged prompts requires the same
@@ -200,7 +200,7 @@ failed, unavailable and not-found states describe a read-only snapshot, not a
 guarantee that a job is safe to submit again. No marker is cleared or written.
 
 
-## Packaged media demo (v0.2)
+## Packaged media demo
 
 `shotcache demo NEW_DIRECTORY` exercises the actual engine with an
 in-package manifest generator. It requires trusted local FFmpeg and ffprobe
@@ -226,7 +226,7 @@ build counts and elapsed times. The final HTML report only renders the
 edited-run snapshot. Generated video and all reports contain synthetic
 demo data, not private user inputs or model-performance measurements.
 
-## Declared resource budgets (0.3 development)
+## Declared resource budgets
 
 A node may declare `"resources": {"cpu": 2, "gpu_mib": 3000}` alongside its
 action and outputs. Set `shotcache run --jobs 4 --cpu-slots 4 --gpu-mib 6000
@@ -239,7 +239,7 @@ explicit GPU budget; unknown GPU-capable demand reserves the entire budget
 (and a zero budget rejects unknown GPU demand). Impossible requests fail before
 any work. Scheduling metadata never affects recipe keys.
 
-## Explicit cache budget and portability (0.3 development)
+## Explicit cache budget and portability
 
 Preview historical-object eviction without deleting anything:
 
@@ -274,3 +274,7 @@ different-content conflicts and corrupt bundles are rejected. Transfer only
 trusted bundles; hashes detect corruption, not malicious receipt forgery.
 Cross-machine hits require matching recipe paths, content, runtime pins and
 executable bytes. No automatic remote synchronization is provided.
+
+## Release 0.3.0 validation
+
+The exact 0.3.0 wheel passed all 113 tests locally, the six Linux/Windows Python 3.11–3.13 CI jobs, a real Chromium dashboard smoke, and the Windows RTX 3060 Laptop model-free CUDA smoke described in [production integrations](production-integrations.md#030-validation). The dashboard is read-only and loopback-only. Scheduling claims do not enforce hardware memory limits. macOS remains outside the blocking CI matrix.

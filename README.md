@@ -9,15 +9,28 @@ pipelines. Keep your existing generation tools. Define the artifacts they
 produce and how they depend on one another; ShotCache reuses verified outputs
 and rebuilds only what needs to change.
 
-**Stable release:** [0.2.0](https://github.com/42potatohead/shotcache/releases/tag/v0.2.0) · [PyPI](https://pypi.org/project/shotcache/0.2.0/). Install with `python -m pip install shotcache==0.2.0`.
+**Stable release:** [0.3.0](https://github.com/42potatohead/shotcache/releases/tag/v0.3.0) · [PyPI](https://pypi.org/project/shotcache/0.3.0/). Install with `python -m pip install shotcache==0.3.0`.
 
-Production workflow integrations, opt-in parallel builds, pending-job
-diagnostics and portable reports. The exact 0.2.0 wheel passed a model-free
-ComfyUI recovery workflow on CPU and a Windows NVIDIA RTX 3060 Laptop GPU.
-Hosted speech providers remain experimental (mock-tested transport only).
-For previous versions, see [the changelog](CHANGELOG.md).
+## What's new in 0.3
 
-## Use it with your production tools (v0.2)
+- **ComfyUI workflow import:** scaffold independent shots from a trusted API export,
+  with editable prompt files and seed bindings.
+- **External adapters:** integrate trusted executables using a versioned JSON
+  staging protocol, with explicit opt-in.
+- **Resource-aware parallel builds:** declare per-node CPU and GPU memory
+  estimates and set per-build concurrency budgets.
+- **Read-only live dashboard:** inspect dependencies, build and cache status,
+  timings and resources in a local browser.
+- **Verified cache portability and storage budgets:** pack and unpack complete
+  objects, preview historical-object eviction and apply it explicitly.
+
+The exact 0.3.0 wheel passed 113 installed-wheel tests, six Linux/Windows CI
+jobs, an actual dashboard browser smoke, and a model-free ComfyUI CUDA smoke
+on an NVIDIA RTX 3060 Laptop GPU. Hosted speech providers remain experimental
+(mock-tested transport only). [Changelog](CHANGELOG.md) · [Agent quickstart and
+installable skill](docs/agent-quickstart.md) · [Machine-readable docs index](llms.txt).
+
+## Use it with your production tools
 
 - Reuse an existing ComfyUI API export with different prompts and seeds per shot.
 - Render independent frames from trusted packed Blender scenes.
@@ -28,9 +41,9 @@ For previous versions, see [the changelog](CHANGELOG.md).
 See [production integrations](docs/production-integrations.md) for manifest examples,
 trust boundaries and tested limitations. The GPU smoke uses model-free nodes, not diffusion inference.
 
-## Import a ComfyUI workflow (0.3 development)
+## Import a ComfyUI workflow
 
-Use `shotcache comfy-import workflow.json new-project --runtime local-v1` to generate a manifest from an existing API workflow. [Import guide](docs/production-integrations.md#import-an-api-workflow-03-development).
+Use `shotcache comfy-import workflow.json new-project --runtime local-v1` to generate a manifest from an existing API workflow. [Import guide](docs/production-integrations.md#import-an-api-workflow).
 
 ## Parallel builds
 
@@ -38,15 +51,26 @@ Use `shotcache comfy-import workflow.json new-project --runtime local-v1` to gen
 shotcache run --jobs 4 --allow-comfyui --allow-commands
 ```
 
-The default is still sequential. `--jobs N` (1–32) bounds concurrently
-running ready nodes. CPU-only FFmpeg actions may run alongside one expensive
-action (ComfyUI, Blender, Piper, remote speech or trusted command). GPU and
-remote work never overlap with another expensive action within the build.
-Dependencies must finish first; identical recipe keys share one build.
-On failure or Ctrl-C, no further work is scheduled and in-flight work is
-drained before releasing the project lock. This can wait for an action's
-configured timeout. Limits are per build, not GPU VRAM or global resource
-quotas across multiple projects. Start with two jobs on smaller systems.
+The default is sequential. `--jobs N` bounds concurrent ready nodes, and
+`--expensive-slots` defaults to one. A node can declare resources alongside
+its action and outputs:
+
+```json
+"resources": {"cpu": 2, "gpu_mib": 3000}
+```
+
+For a measured 6 GiB GPU workload, for example:
+
+```sh
+shotcache run --jobs 4 --cpu-slots 4 --gpu-mib 6000 --expensive-slots 2 --allow-comfyui
+```
+
+Choose budgets based on actual demand. Unknown GPU-capable actions reserve
+the whole declared GPU budget; impossible claims are rejected before work.
+Dependencies and same-key deduplication remain in force. The resource limits
+are scheduling estimates, not OS/driver enforcement or cross-project quotas.
+On failure or Ctrl-C, no further work is scheduled and in-flight work drains
+before the project lock is released. See [resource budgets](docs/architecture.md#declared-resource-budgets).
 
 ## See it work
 
@@ -61,13 +85,13 @@ The timings are from one local synthetic FFmpeg run, not a GPU benchmark.
 
 ## Try it locally
 
-### One-command demo (v0.2)
+### One-command demo
 
 Install Python 3.11+ and make sure both `ffmpeg` and `ffprobe` are on PATH
 with FFmpeg's H.264 encoder available. In an activated virtual environment, run:
 
 ```sh
-python -m pip install shotcache==0.2.0
+python -m pip install shotcache==0.3.0
 shotcache demo demo-run
 ```
 
@@ -107,7 +131,7 @@ no third-party Python runtime dependencies.
 python -m venv .venv
 # Activate .venv (Windows: .venv\Scripts\activate; macOS/Linux: source .venv/bin/activate)
 # Install the stable release:
-python -m pip install shotcache==0.2.0
+python -m pip install shotcache==0.3.0
 shotcache --version
 # From a checkout of this repository:
 python examples/ten-shots/demo.py demo-run
@@ -199,7 +223,6 @@ shotcache cache-info             # entries and logical bytes by storage group
 shotcache cache-info --json      # includes per-entry counts
 shotcache prune-quarantine       # dry run; no deletion
 shotcache prune-quarantine --apply
-# Unpublished v0.2 development checkout only:
 shotcache retention-plan --older-than-days 30
 shotcache retention-plan --older-than-days 30 --json
 ```
@@ -211,7 +234,7 @@ special files and multi-linked files are excluded. Maintenance takes
 the same project lock as builds. Export important media before deleting
 anything manually.
 
-The new `retention-plan` command is **advisory only**. It lists old, complete,
+The `retention-plan` command is **advisory only**. It lists old, complete,
 hash-verified historical objects and old staging directories for human review;
 it never deletes them and has no `--apply` option. Age means time since the
 newest modification in an entry, not its last use. Current manifest keys and
@@ -225,9 +248,23 @@ detached child processes are not tracked by this snapshot; a candidate is
 **not** a guarantee that deletion is safe.
 
 To see an advisory review using a tiny real FFmpeg pipeline from the local
-development checkout, run `python examples/retention-review/demo.py retention-demo`.
+repository checkout, run `python examples/retention-review/demo.py retention-demo`.
 It creates a new synthetic project, simulates old modification times and writes a
 JSON plan, preserving every cache object.
+
+### Evict and transfer verified cache objects
+
+```sh
+shotcache cache-evict --max-bytes 10000000000 --older-than-days 30
+shotcache cache-pack new-cache-bundle
+shotcache cache-unpack new-cache-bundle
+```
+
+Eviction is a preview unless you explicitly pass `--apply`. Protect every
+alternate manifest with `--protect-manifest` and retain important exported
+media. Cache packs contain verified complete objects, not pending jobs or
+credentials. The destination must be new for packing; unpacking does not
+overwrite existing objects. See [cache budgets and portability](docs/architecture.md#explicit-cache-budget-and-portability).
 
 ### Turn keyframes and footage into compatible film clips
 
@@ -373,6 +410,18 @@ Read [architecture and safety boundaries](docs/architecture.md) for cache
 semantics, limitations and security considerations. Review
 [contributing](CONTRIBUTING.md) for the workflow.
 
+## Local live dashboard
+
+![Actual ShotCache 0.3 dashboard showing nine cache hits and two rebuilt nodes](docs/assets/dashboard-v0.3.png)
+
+Run `shotcache dashboard -f my-project/shotcache.json` in a separate terminal,
+then open the printed loopback URL while a build is running. Inspect the
+dependency graph, cache status, latest rebuild reasons, failures and individual
+node resources. Filter by action, node or status. The dashboard continuously
+refreshes the atomic last-run report. It does not run or cancel jobs, expose
+action config or connect to providers. The local session URL contains a random
+access token; don't share it or expose the port remotely. Ctrl-C stops serving.
+
 ## Roadmap
 
 See [ROADMAP.md](ROADMAP.md) for release milestones, acceptance criteria and
@@ -390,13 +439,3 @@ FFmpeg media. FFmpeg tests skip if ffmpeg or ffprobe are missing; ComfyUI needs
 no GPU or external network for its mocked tests.
 
 MIT licensed. See [LICENSE](LICENSE).
-
-### Local live dashboard (0.3 development)
-
-Run `shotcache dashboard -f my-project/shotcache.json` in a separate terminal,
-then open the printed loopback URL while a build is running. Inspect the
-dependency graph, cache status, latest rebuild reasons, failures and individual
-node resources. Filter by action, node or status. The dashboard continuously
-refreshes the atomic last-run report. It does not run or cancel jobs, expose
-action config or connect to providers. The local session URL contains a random
-access token; don't share it or expose the port remotely. Ctrl-C stops serving.

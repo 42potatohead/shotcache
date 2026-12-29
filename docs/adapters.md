@@ -1,4 +1,4 @@
-# External adapter protocol (development)
+# External adapter protocol (0.3)
 
 Define an `adapter` action to connect independently maintained renderers,
 generators, TTS programs and postprocessors without importing their code into

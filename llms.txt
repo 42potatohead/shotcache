@@ -6,15 +6,15 @@ ShotCache 0.3.0 is a Python 3.11+ CLI with no third-party Python runtime depende
 
 ## Get started
 
-- [README and offline demonstration](https://github.com/42potatohead/shotcache/blob/main/README.md)
-- [CLI for AI agents](https://github.com/42potatohead/shotcache/blob/main/docs/agent-quickstart.md)
-- [Installable Agent Skill](https://github.com/42potatohead/shotcache/blob/main/skills/shotcache/SKILL.md)
+- [README and offline demonstration](https://raw.githubusercontent.com/42potatohead/shotcache/main/README.md)
+- [CLI for AI agents](https://raw.githubusercontent.com/42potatohead/shotcache/main/docs/agent-quickstart.md)
+- [Installable Agent Skill](https://raw.githubusercontent.com/42potatohead/shotcache/main/skills/shotcache/SKILL.md)
 - [Package and release notes](https://pypi.org/project/shotcache/)
-- [Changelog](https://github.com/42potatohead/shotcache/blob/main/CHANGELOG.md)
+- [Changelog](https://raw.githubusercontent.com/42potatohead/shotcache/main/CHANGELOG.md)
 
 ## Reference
 
-- [Architecture, safety boundaries, cache semantics](https://github.com/42potatohead/shotcache/blob/main/docs/architecture.md)
-- [ComfyUI workflow import, Blender and TTS integrations](https://github.com/42potatohead/shotcache/blob/main/docs/production-integrations.md)
-- [External adapter protocol](https://github.com/42potatohead/shotcache/blob/main/docs/adapters.md)
-- [Contributing](https://github.com/42potatohead/shotcache/blob/main/CONTRIBUTING.md)
+- [Architecture, safety boundaries, cache semantics](https://raw.githubusercontent.com/42potatohead/shotcache/main/docs/architecture.md)
+- [ComfyUI workflow import, Blender and TTS integrations](https://raw.githubusercontent.com/42potatohead/shotcache/main/docs/production-integrations.md)
+- [External adapter protocol](https://raw.githubusercontent.com/42potatohead/shotcache/main/docs/adapters.md)
+- [Contributing](https://raw.githubusercontent.com/42potatohead/shotcache/main/CONTRIBUTING.md)
