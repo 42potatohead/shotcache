@@ -1,0 +1,47 @@
+name: Test npm launcher
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  launcher:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ["22", "24"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download exact reviewed release wheel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./packages/npm/package.json').version")"
+          mkdir -p "$RUNNER_TEMP/shotcache-wheel"
+          gh release download "v$version" --repo "$GITHUB_REPOSITORY" \
+            --dir "$RUNNER_TEMP/shotcache-wheel" \
+            --pattern "shotcache-$version-py3-none-any.whl"
+          node packages/npm/stage-wheel.cjs "$RUNNER_TEMP/shotcache-wheel/shotcache-$version-py3-none-any.whl"
+      - name: Test launcher and package install
+        working-directory: packages/npm
+        run: |
+          set -euo pipefail
+          npm test
+          npm pack
+          version="$(node -p "require('./package.json').version")"
+          mkdir -p "$RUNNER_TEMP/shotcache-installed"
+          npm install --prefix "$RUNNER_TEMP/shotcache-installed" --ignore-scripts --offline "$PWD/shotcache-$version.tgz"
+          test "$(npm exec --prefix "$RUNNER_TEMP/shotcache-installed" -- shotcache --version)" = "$version"
+          npm exec --prefix "$RUNNER_TEMP/shotcache-installed" -- shotcache --help

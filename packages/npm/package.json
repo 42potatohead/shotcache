@@ -1,0 +1,20 @@
+{
+  "name": "shotcache",
+  "version": "0.3.0",
+  "description": "Local-first incremental builds for creative media workflows (Python CLI launcher)",
+  "license": "MIT",
+  "author": "Zaid Abu Baker",
+  "homepage": "https://github.com/42potatohead/shotcache",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/42potatohead/shotcache.git",
+    "directory": "packages/npm"
+  },
+  "bugs": "https://github.com/42potatohead/shotcache/issues",
+  "keywords": ["comfyui", "ffmpeg", "blender", "ai", "video", "cache", "build", "cli"],
+  "bin": { "shotcache": "bin/shotcache.cjs" },
+  "files": ["bin/", "wheel/", "wheel.json", "LICENSE"],
+  "engines": { "node": ">=18" },
+  "scripts": { "test": "node --test test/launcher.test.cjs" },
+  "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org" }
+}
