@@ -22,7 +22,7 @@ function findPython() {
   const candidates = process.env.SHOTCACHE_PYTHON
     ? [[process.env.SHOTCACHE_PYTHON, []]]
     : process.platform === 'win32'
-      ? [['py', ['-3']], ['python', []], ['python3', []]]
+      ? [['python', []], ['python3', []], ['py', ['-3']]]
       : [['python3', []], ['python', []]];
   for (const [command, args] of candidates) {
     const result = spawnSync(command, [...args, '-I', '-S', '-B', '-c', probe], {
