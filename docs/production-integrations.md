@@ -192,8 +192,11 @@ shotcache export film:video film.mp4
 ```
 
 Actual CPU integrations were exercised with local Blender, Piper, ComfyUI
-(model-free nodes, no GPU inference), and FFmpeg. New adapters have not yet
-been validated on Windows/macOS or for production custom-node GPU workflows.
+(model-free nodes), and FFmpeg. The exact 0.2.0 wheel also passed model-free
+ComfyUI recovery on Windows RTX 3060 Laptop GPU (CUDA 12.6), with one recovery
+submission, all warm cache hits, and selective rebuilding after a binding edit.
+Native Blender/Piper integrations on Windows/macOS and production diffusion or
+custom-node GPU workflows have not been validated.
 
 ## Bring your own hosted TTS provider (v0.2)
 

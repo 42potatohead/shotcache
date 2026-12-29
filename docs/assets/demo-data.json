@@ -1,7 +1,7 @@
 [
   {
-    "status": "success",
-    "elapsed_seconds": 1.758406,
+    "phase": "cold",
+    "elapsed_seconds": 4.53587,
     "nodes": [
       {
         "node": "shot01",
@@ -41,10 +41,6 @@
       },
       {
         "node": "shot10",
-        "status": "BUILT"
-      },
-      {
-        "node": "gate",
         "status": "BUILT"
       },
       {
@@ -54,8 +50,8 @@
     ]
   },
   {
-    "status": "success",
-    "elapsed_seconds": 0.022279,
+    "phase": "warm",
+    "elapsed_seconds": 0.135269,
     "nodes": [
       {
         "node": "shot01",
@@ -95,10 +91,6 @@
       },
       {
         "node": "shot10",
-        "status": "HIT"
-      },
-      {
-        "node": "gate",
         "status": "HIT"
       },
       {
@@ -108,8 +100,8 @@
     ]
   },
   {
-    "status": "success",
-    "elapsed_seconds": 0.392339,
+    "phase": "edited",
+    "elapsed_seconds": 1.937497,
     "nodes": [
       {
         "node": "shot01",
@@ -150,114 +142,6 @@
       {
         "node": "shot10",
         "status": "HIT"
-      },
-      {
-        "node": "gate",
-        "status": "BUILT"
-      },
-      {
-        "node": "assemble",
-        "status": "BUILT"
-      }
-    ]
-  },
-  {
-    "status": "failed",
-    "elapsed_seconds": 0.170604,
-    "nodes": [
-      {
-        "node": "shot01",
-        "status": "HIT"
-      },
-      {
-        "node": "shot02",
-        "status": "HIT"
-      },
-      {
-        "node": "shot03",
-        "status": "HIT"
-      },
-      {
-        "node": "shot04",
-        "status": "HIT"
-      },
-      {
-        "node": "shot05",
-        "status": "HIT"
-      },
-      {
-        "node": "shot06",
-        "status": "HIT"
-      },
-      {
-        "node": "shot07",
-        "status": "BUILT"
-      },
-      {
-        "node": "shot08",
-        "status": "HIT"
-      },
-      {
-        "node": "shot09",
-        "status": "HIT"
-      },
-      {
-        "node": "shot10",
-        "status": "HIT"
-      },
-      {
-        "node": "gate",
-        "status": "FAILED"
-      }
-    ]
-  },
-  {
-    "status": "success",
-    "elapsed_seconds": 0.31973,
-    "nodes": [
-      {
-        "node": "shot01",
-        "status": "HIT"
-      },
-      {
-        "node": "shot02",
-        "status": "HIT"
-      },
-      {
-        "node": "shot03",
-        "status": "HIT"
-      },
-      {
-        "node": "shot04",
-        "status": "HIT"
-      },
-      {
-        "node": "shot05",
-        "status": "HIT"
-      },
-      {
-        "node": "shot06",
-        "status": "HIT"
-      },
-      {
-        "node": "shot07",
-        "status": "HIT"
-      },
-      {
-        "node": "shot08",
-        "status": "HIT"
-      },
-      {
-        "node": "shot09",
-        "status": "HIT"
-      },
-      {
-        "node": "shot10",
-        "status": "HIT"
-      },
-      {
-        "node": "gate",
-        "status": "BUILT"
       },
       {
         "node": "assemble",

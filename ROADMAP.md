@@ -39,7 +39,7 @@ Do not imply GPU validation or publish stable artifacts before that evidence.
 
 ## v0.2: production integrations and reliable expensive jobs
 
-0.1.0 is stable on GitHub and PyPI; 0.2.0a1 remains the published experimental preview until the 0.2 release gates pass.
+0.2.0 is stable on GitHub and PyPI; 0.2.0a1 is retained as the historical preview.
 
 - [x] One-command, offline packaged synthetic media demo with cold/warm
   builds, selective rebuilds, no-overwrite verified export and local reports.
@@ -48,7 +48,7 @@ Do not imply GPU validation or publish stable artifacts before that evidence.
   the same recipe key, without duplicate submission (real CPU server and mock-tested).
 - [x] Distinguish queued/running/completed/failed and not-found snapshots for
   matching acknowledged jobs with explicit read-only server queries.
-- [ ] Validate pending diagnostics against a live GPU server.
+- [x] Validate pending diagnostics against a live GPU server (model-free ComfyUI).
 - [x] Explicit cache usage report with byte counts; dry-run, then opt-in
   quarantine-only cleanup under the project lock.
 - [x] Advisory retention planning for old successful cache objects and stages,
@@ -66,7 +66,8 @@ Do not imply GPU validation or publish stable artifacts before that evidence.
 - [x] Optional user-key Gemini/ElevenLabs TTS with paid-network opt-in and
   ambiguous request receipts; validated using fake provider responses only.
 - [ ] Live hosted TTS validation using separately authorized API requests.
-- [ ] Review production tests across supported OSes and a real GPU workflow.
+- [x] Validate installed-wheel Linux/Windows Python 3.11–3.13 tests and the model-free ComfyUI RTX 3060 recovery workflow.
+- [ ] Exercise production custom-node GPU workflows and broader native-tool platform coverage.
 - [x] Opt-in bounded parallel execution with dependency gating, one expensive-action slot, same-key deduplication and failure/interrupt draining.
 - [ ] Adapter contract and example outside the core; preserve opt-in trust.
 

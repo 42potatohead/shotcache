@@ -9,12 +9,13 @@ pipelines. Keep your existing generation tools. Define the artifacts they
 produce and how they depend on one another; ShotCache reuses verified outputs
 and rebuilds only what needs to change.
 
-**Status:** [0.1.0 is stable](https://github.com/42potatohead/shotcache/releases/tag/v0.1.0).
-This 0.2.0 release candidate adds production workflow integrations and
-opt-in parallel builds. The 0.2 release notes record final validation;
-local CPU integrations are exercised with Blender, model-free ComfyUI,
-Piper and FFmpeg. Hosted speech providers are experimental (mock-tested
-transport only).
+**Stable release:** [0.2.0](https://github.com/42potatohead/shotcache/releases/tag/v0.2.0) · [PyPI](https://pypi.org/project/shotcache/0.2.0/). Install with `python -m pip install shotcache==0.2.0`.
+
+Production workflow integrations, opt-in parallel builds, pending-job
+diagnostics and portable reports. The exact 0.2.0 wheel passed a model-free
+ComfyUI recovery workflow on CPU and a Windows NVIDIA RTX 3060 Laptop GPU.
+Hosted speech providers remain experimental (mock-tested transport only).
+For previous versions, see [the changelog](CHANGELOG.md).
 
 ## Use it with your production tools (v0.2)
 
@@ -45,14 +46,14 @@ quotas across multiple projects. Start with two jobs on smaller systems.
 
 ## See it work
 
-![Animated visualization of a real ShotCache build: initial render, cache hits, selective shot rebuild, failed stage, and resume](docs/assets/demo.gif)
+![Three actual ShotCache demo builds: cold, warm, and edited shot](docs/assets/demo.gif)
 
-This 12-second animation visualizes results recorded by the included ten-shot
-FFmpeg demo. Edit one shot and nine of twelve stages are reused; after a
-deliberate failure, the retry reuses all ten completed shots. The timings are
-from one local synthetic run, not a GPU-generation benchmark.
+This nine-second visualization uses reports from a real run of the installed
+0.2.0 wheel. The first build creates 11 artifacts; the warm build reuses all
+11; editing shot 04 rebuilds only that shot and the film, with nine cache hits.
+The timings are from one local synthetic FFmpeg run, not a GPU benchmark.
 
-[Watch the MP4](docs/assets/demo.mp4) · [Static preview](docs/assets/demo-still.png) · [Recorded stage results](docs/assets/demo-data.json) · [Run the demo](#try-it-locally)
+[Watch the MP4](docs/assets/demo.mp4) · [Static results](docs/assets/demo-still.png) · [Recorded stage results](docs/assets/demo-data.json) · [Run the demo](#try-it-locally)
 
 ## Try it locally
 
@@ -95,14 +96,14 @@ synthetic CPU FFmpeg work, not a GPU benchmark. Use
 ### Original example from a repository checkout
 
 Python 3.11+; install FFmpeg and ffprobe for the real media demo.
-Use a clean virtual environment for the preview. The core has
+Use a clean virtual environment for the stable release. The core has
 no third-party Python runtime dependencies.
 
 ```sh
 python -m venv .venv
 # Activate .venv (Windows: .venv\Scripts\activate; macOS/Linux: source .venv/bin/activate)
-# Install the currently published preview:
-python -m pip install --pre shotcache
+# Install the stable release:
+python -m pip install shotcache==0.2.0
 shotcache --version
 # From a checkout of this repository:
 python examples/ten-shots/demo.py demo-run

@@ -94,7 +94,7 @@ cryptographic trust boundary against an attacker able to rewrite both.
 
 ## Current limits
 
-- Sequential builds and project-local cache; no remote workers, eviction,
+- Sequential by default, bounded optional parallel builds and project-local cache; no remote workers, eviction,
   automatic orphan cleanup, shared cache, or generalized publish transaction.
   Explicit quarantine cleanup never deletes committed objects or pending work.
 - One latest-run report. No cost estimates presented as measured costs.
@@ -113,15 +113,17 @@ cryptographic trust boundary against an attacker able to rewrite both.
 - Blender supports single-frame PNG output from trusted packed scenes; Piper
   supports explicit local eSpeak ONNX/config and text inputs. They are independently cacheable actions; one expensive action per build at a time. New integrations are CPU-tested, not GPU- or
   all-platform validated.
-- ComfyUI handles one saved output; no upload, remote hosts or auth. The model-free CPU smoke confirmed actual server recovery; release notes record GPU validation.
+- ComfyUI handles one saved output; no upload, remote hosts or auth. The model-free CPU and Windows RTX 3060 smoke confirmed actual server recovery; no diffusion model inference was tested.
   Explicit recovery of acknowledged prompts requires the same
   cache key and surviving server history; a lost acknowledgment cannot be
   recovered safely. The server/model environment pin is declared by the user.
 - The published alpha was tested across Linux, Windows and macOS with Python
-  3.11–3.13. The stable candidate's Linux/Windows Python 3.11–3.13 matrix
-  passed. macOS 3.13 is unverified after runner cancellations; earlier
-  macOS 3.11/3.12 application-code checks succeeded. GPU validation remains
-  a release gate.
+  3.11–3.13. The 0.2.0 Linux/Windows Python 3.11–3.13 matrix passed. macOS 3.13 is
+  unverified after runner cancellations; earlier macOS 3.11/3.12 application-code
+  checks succeeded on the alpha. The exact 0.2.0 wheel recovered an acknowledged
+  model-free ComfyUI prompt on Windows RTX 3060 Laptop GPU (CUDA 12.6),
+  reused all three warm artifacts and rebuilt only dependent artifacts after
+  a binding edit. Production diffusion workflows remain unvalidated.
 - Toolchain/driver changes outside the declared recipe and executable bytes may
   affect reproducibility; use explicit versioned inputs/runtime pins.
 
