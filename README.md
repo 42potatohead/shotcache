@@ -390,3 +390,13 @@ FFmpeg media. FFmpeg tests skip if ffmpeg or ffprobe are missing; ComfyUI needs
 no GPU or external network for its mocked tests.
 
 MIT licensed. See [LICENSE](LICENSE).
+
+### Local live dashboard (0.3 development)
+
+Run `shotcache dashboard -f my-project/shotcache.json` in a separate terminal,
+then open the printed loopback URL while a build is running. Inspect the
+dependency graph, cache status, latest rebuild reasons, failures and individual
+node resources. Filter by action, node or status. The dashboard continuously
+refreshes the atomic last-run report. It does not run or cancel jobs, expose
+action config or connect to providers. The local session URL contains a random
+access token; don't share it or expose the port remotely. Ctrl-C stops serving.

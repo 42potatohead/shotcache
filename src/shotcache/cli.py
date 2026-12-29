@@ -94,6 +94,9 @@ def main(argv: list[str] | None = None) -> int:
     retention.add_argument("--older-than-days", type=int, default=30, metavar="DAYS",
                            help="minimum age since last modification (default: 30)")
     retention.add_argument("--json", action="store_true", help="machine-readable result")
+    dashboard = sub.add_parser("dashboard", help="serve a local read-only live build dashboard")
+    dashboard.add_argument("-f", "--file", type=Path, default=Path("shotcache.json"))
+    dashboard.add_argument("--port", type=int, default=0, help="loopback port (default: automatic)")
     pending = sub.add_parser("pending", help="inspect unresolved job receipts without submission")
     pending.add_argument("-f", "--file", type=Path, default=Path("shotcache.json"), help="manifest file")
     pending.add_argument("--json", action="store_true", help="machine-readable result")
@@ -126,6 +129,10 @@ def main(argv: list[str] | None = None) -> int:
                                    output_node=args.output_node, output=args.output, shots=args.shots,
                                    text_fields=args.text, seed_field=args.seed)
             print(path)
+            return 0
+        if args.command == "dashboard":
+            from .dashboard import serve
+            serve(args.file, args.port)
             return 0
         project = load_project(args.file)
         if args.command in {"cache-info", "prune-quarantine"}:
