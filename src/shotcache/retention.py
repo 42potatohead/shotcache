@@ -1,6 +1,7 @@
 """Conservative, advisory-only review of old cache storage."""
 from __future__ import annotations
 
+import contextlib
 import math
 import re
 import stat
@@ -144,7 +145,7 @@ def _verified_object(cache: Cache, path: Path) -> bool:
         return False
 
 
-def retention_plan(project: Project, *, older_than_days: int = 30) -> dict:
+def retention_plan(project: Project, *, older_than_days: int = 30, _already_locked: bool = False) -> dict:
     """List review candidates, not a deletion plan or guarantee of safe eviction.
 
     No actions, remote calls or artifact changes. Report and manifest keys are
@@ -162,7 +163,7 @@ def retention_plan(project: Project, *, older_than_days: int = 30) -> dict:
     lock = cache.root / "run.lock"
     require(not unsafe_link(lock) and (not lock.exists() or _regular(lock)), "Unsafe cache lock.")
     cutoff = time.time() - older_than_days * 86400
-    with cache.lock():
+    with (contextlib.nullcontext() if _already_locked else cache.lock()):
         groups = {group: [_scan(p) for p in sorted(directory.iterdir())] if directory.exists() else []
                   for group, directory in (("objects", cache.objects), ("staging", cache.staging))}
         blockers = result["blockers"]

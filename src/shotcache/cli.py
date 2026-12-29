@@ -94,6 +94,16 @@ def main(argv: list[str] | None = None) -> int:
     retention.add_argument("--older-than-days", type=int, default=30, metavar="DAYS",
                            help="minimum age since last modification (default: 30)")
     retention.add_argument("--json", action="store_true", help="machine-readable result")
+    evict = sub.add_parser("cache-evict", help="preview or apply an explicit historical-object budget")
+    evict.add_argument("-f", "--file", type=Path, default=Path("shotcache.json"))
+    evict.add_argument("--max-bytes", type=int, required=True)
+    evict.add_argument("--older-than-days", type=int, default=30)
+    evict.add_argument("--protect-manifest", type=Path, action="append", default=[])
+    evict.add_argument("--apply", action="store_true")
+    for verb in ("cache-pack", "cache-unpack"):
+        cmd = sub.add_parser(verb, help="transfer verified complete cache objects only")
+        cmd.add_argument("-f", "--file", type=Path, default=Path("shotcache.json"))
+        cmd.add_argument("directory", type=Path)
     dashboard = sub.add_parser("dashboard", help="serve a local read-only live build dashboard")
     dashboard.add_argument("-f", "--file", type=Path, default=Path("shotcache.json"))
     dashboard.add_argument("--port", type=int, default=0, help="loopback port (default: automatic)")
@@ -135,6 +145,17 @@ def main(argv: list[str] | None = None) -> int:
             serve(args.file, args.port)
             return 0
         project = load_project(args.file)
+        if args.command in {"cache-evict", "cache-pack", "cache-unpack"}:
+            from .cache_management import evict, pack, unpack
+            if args.command == "cache-evict":
+                result = evict(project, max_bytes=args.max_bytes, older_than_days=args.older_than_days,
+                               other_manifests=args.protect_manifest, apply=args.apply)
+            elif args.command == "cache-pack":
+                result = pack(project, args.directory)
+            else:
+                result = unpack(project, args.directory)
+            print(json.dumps(result, indent=2))
+            return 0
         if args.command in {"cache-info", "prune-quarantine"}:
             cache = Cache(project.root)
             if args.command == "cache-info":

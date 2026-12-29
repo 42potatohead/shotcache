@@ -93,3 +93,12 @@ changes first to avoid duplicated effort.
 
 This roadmap is directional, not a promise of dates. Keep the core small and
 prioritize evidence from real workloads over stars or contribution counts.
+
+## 0.3 development branch
+
+- [x] API workflow importer with explicit text/seed binding.
+- [x] External adapter protocol and opt-in executable integration.
+- [x] Declared CPU/GPU resource scheduling budgets.
+- [x] Read-only interactive local dashboard.
+- [x] Explicit historical-object eviction and verified cache directory bundles.
+- [ ] Cross-platform CI, end-to-end local GPU smoke and review before releasing.
