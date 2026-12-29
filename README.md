@@ -9,10 +9,16 @@ pipelines. Keep your existing generation tools. Define the artifacts they
 produce and how they depend on one another; ShotCache reuses verified outputs
 and rebuilds only what needs to change.
 
-**Status:** The published alpha is [0.1.0a1 on PyPI](https://pypi.org/project/shotcache/0.1.0a1/).
-This branch prepares the first stable 0.1 release. The local FFmpeg path
-and model-free ComfyUI CPU recovery have been exercised end to end.
-Live GPU validation and the final platform matrix are release gates.
+**Status:** [0.1.0 is stable](https://github.com/42potatohead/shotcache/releases/tag/v0.1.0)
+and available on [PyPI](https://pypi.org/project/shotcache/0.1.0/). The
+Linux/Windows Python 3.11–3.13 matrix passed. Model-free ComfyUI recovery was
+verified end to end on CPU and NVIDIA RTX 3060 Laptop GPU (CUDA 12.6);
+this is not a diffusion-model or cross-device reproducibility guarantee.
+
+**Want the latest integrations?** [0.2.0a1 is an experimental preview](https://github.com/42potatohead/shotcache/releases/tag/v0.2.0a1)
+with workflow bindings, Blender, local and hosted TTS, and a
+[one-command demo](https://github.com/42potatohead/shotcache/blob/v0.2.0a1/README.md#one-command-demo-v02-alpha).
+Install it explicitly with `python -m pip install shotcache==0.2.0a1`.
 
 ## See it work
 
@@ -28,14 +34,14 @@ from one local synthetic run, not a GPU-generation benchmark.
 ## Try it locally
 
 Python 3.11+; install FFmpeg and ffprobe for the real media demo.
-Use a clean virtual environment for the preview. The core has
+Use a clean virtual environment for the stable release. The core has
 no third-party Python runtime dependencies.
 
 ```sh
 python -m venv .venv
 # Activate .venv (Windows: .venv\Scripts\activate; macOS/Linux: source .venv/bin/activate)
-# Install the currently published preview:
-python -m pip install --pre shotcache
+# Install the current stable release:
+python -m pip install shotcache==0.1.0
 shotcache --version
 # From a checkout of this repository:
 python examples/ten-shots/demo.py demo-run
@@ -233,7 +239,7 @@ workflow. The adapter retrieves exactly one saved media file from that output
 node; its extension must match the declared output. The workflow's referenced
 assets must already exist on the server. Change the runtime identifier when
 model files, custom nodes, or server settings change, and keep credentials out
-of the manifest. No live GPU test or bit-identical cross-device guarantee.
+of the manifest. Model-free CUDA recovery was verified; no diffusion-model or bit-identical cross-device guarantee.
 
 If a submission fails or the process dies, ShotCache **will not automatically
 submit again**. When the server previously acknowledged a prompt ID, the
@@ -252,7 +258,7 @@ exclusive per node. Other explicitly selected stages, including prerequisites,
 may execute normally. A local workflow can call external providers through
 custom nodes; ShotCache cannot prevent that.
 
-[Real-server recovery smoke test](examples/comfyui-recovery/) (model-free; GPU test requires an available device).
+[Real-server recovery smoke test](examples/comfyui-recovery/) (model-free; verified on CPU and CUDA, GPU test requires an available device).
 
 ## Why another build tool?
 
