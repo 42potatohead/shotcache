@@ -96,10 +96,12 @@ def plan(project: Project, targets: list[str] | None = None) -> list[dict]:
         if hashes is not None:
             available[node_id] = result_entry(node, key, hashes)
             status = "HIT"
-        elif node.action["type"] == "comfyui" and (marker := cache.read_pending(node_id)):
+        elif node.action["type"] in {"comfyui", "tts.remote"} and (marker := cache.read_pending(node_id)):
             status = "BLOCKED"
             prompt_id = marker.get("prompt_id")
-            if marker["key"] == key and isinstance(prompt_id, str) and prompt_id:
+            if node.action["type"] == "tts.remote":
+                reason = "unfinished remote TTS request; review provider usage before explicitly retrying"
+            elif marker["key"] == key and isinstance(prompt_id, str) and prompt_id:
                 reason = f"acknowledged ComfyUI job; collect with --resume-pending {node_id}"
             else:
                 reason = "unfinished ComfyUI submission; inspect server before explicitly retrying"
@@ -134,7 +136,8 @@ def export_artifact(project: Project, reference: str, destination: Path) -> Path
                 f"{node_id}: no current verified artifact; run the target first.")
         key = row["key"]
         hashes, _ = cache.inspect(node, key)
-        require(hashes is not None, "Cache artifact changed during export.")
+        if hashes is None:
+            raise ShotCacheError("Cache artifact changed during export.")
         source = cache.artifact(key, node.outputs[label])
         fd, name = tempfile.mkstemp(prefix=".shotcache-export-", dir=target.parent)
         temporary = Path(name)
@@ -164,13 +167,16 @@ def _snapshot(path: Path, target: Path, expected: str) -> Path:
 
 def run(project: Project, targets: list[str] | None = None, *, allow_commands: bool = False,
         allow_comfyui: bool = False, retry_ambiguous: list[str] | None = None,
-        resume_pending: list[str] | None = None) -> dict:
+        resume_pending: list[str] | None = None, allow_remote_tts: bool = False) -> dict:
     selected = node_selection(project, targets)
     retry = set(retry_ambiguous or [])
     require(retry <= set(selected), "--retry-ambiguous must refer to a selected node.")
-    require(all(project.nodes[n].action["type"] == "comfyui" for n in retry),
-            "--retry-ambiguous is only for ComfyUI nodes.")
-    require(not retry or allow_comfyui, "--retry-ambiguous requires --allow-comfyui.")
+    require(all(project.nodes[n].action["type"] in {"comfyui", "tts.remote"} for n in retry),
+            "--retry-ambiguous is only for ComfyUI or remote TTS nodes.")
+    require(allow_comfyui or not any(project.nodes[n].action["type"] == "comfyui" for n in retry),
+            "--retry-ambiguous requires --allow-comfyui for ComfyUI nodes.")
+    require(allow_remote_tts or not any(project.nodes[n].action["type"] == "tts.remote" for n in retry),
+            "--retry-ambiguous requires --allow-remote-tts for remote TTS nodes.")
     resume = set(resume_pending or [])
     require(resume <= set(selected), "--resume-pending must refer to a selected node.")
     require(all(project.nodes[n].action["type"] == "comfyui" for n in resume),
@@ -181,7 +187,8 @@ def run(project: Project, targets: list[str] | None = None, *, allow_commands: b
     # its execution policy when a later stage is invalidated.
     for node_id in selected:
         kind = project.nodes[node_id].action["type"]
-        require(kind != "command" or allow_commands, f"{node_id}: command actions require --allow-commands.")
+        require(kind not in {"command", "blender.frame", "piper.tts"} or allow_commands,
+                f"{node_id}: {kind} actions require --allow-commands.")
         require(kind != "comfyui" or allow_comfyui, f"{node_id}: ComfyUI actions require --allow-comfyui.")
     cache = Cache(project.root, create=True)
     started = time.monotonic()
@@ -216,8 +223,8 @@ def run(project: Project, targets: list[str] | None = None, *, allow_commands: b
                     if node.action["type"] == "comfyui":
                         marker = cache.read_pending(node_id)
                         if node_id in resume:
-                            require(marker is not None and marker["key"] == key,
-                                    f"{node_id}: no pending ComfyUI job for the current recipe.")
+                            if marker is None or marker["key"] != key:
+                                raise ShotCacheError(f"{node_id}: no pending ComfyUI job for the current recipe.")
                             prompt_id = marker.get("prompt_id")
                             require(isinstance(prompt_id, str) and bool(prompt_id),
                                     f"{node_id}: the server did not acknowledge a prompt ID; cannot resume safely.")
@@ -228,6 +235,13 @@ def run(project: Project, targets: list[str] | None = None, *, allow_commands: b
                                     f"{node_id}: unresolved ComfyUI submission. Use --resume-pending {node_id} "
                                     f"for an acknowledged job with the same recipe, or inspect server queue/history "
                                     f"before using --retry-ambiguous {node_id} to submit again.")
+                    elif node.action["type"] == "tts.remote":
+                        require(allow_remote_tts,
+                                f"{node_id}: remote TTS cache miss requires --allow-remote-tts; charges may apply.")
+                        marker = cache.read_pending(node_id)
+                        require(marker is None or node_id in retry,
+                                f"{node_id}: unresolved remote TTS request; inspect provider usage before "
+                                f"--retry-ambiguous {node_id} acknowledges possible duplicate charges.")
                     stage = cache.start_stage()
                     try:
                         artifact_dir = stage / "artifacts"
@@ -247,11 +261,15 @@ def run(project: Project, targets: list[str] | None = None, *, allow_commands: b
                                 snapshot_deps[ref] = _snapshot(
                                     source, stage / "inputs" / "deps" / dep_id / filename, dep["hashes"][label])
                         output_paths = {k: artifact_dir / filename for k, filename in node.outputs.items()}
+                        provider = node.action.get("provider")
                         execute(node, stage=stage, inputs=snapshot_inputs, deps=snapshot_deps, outputs=output_paths,
                                 allow_commands=allow_commands, allow_comfyui=allow_comfyui,
-                                mark_submission=lambda client_id, prompt_id: cache.mark_pending(
-                                    key, node_id, client_id, prompt_id),
-                                resume_prompt_id=resume_prompt_id)
+                                mark_submission=lambda client_id, prompt_id, key=key, node_id=node_id,
+                                kind=node.action["type"], provider=provider: cache.mark_pending(
+                                    key, node_id, client_id, prompt_id,
+                                    kind=kind if kind == "tts.remote" else None,
+                                    provider=provider if kind == "tts.remote" else None),
+                                resume_prompt_id=resume_prompt_id, allow_remote_tts=allow_remote_tts)
                         hashes = cache.commit(node, key, stage)
                         cache.clear_pending(node_id, key=key)
                     finally:

@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.2.0a1 (alpha preview)
+
+- Optional bring-your-own-key Gemini and ElevenLabs narration via `tts.remote`.
+  Hash-verified offline cache hits; explicit paid-network opt-in on misses;
+  secret-free pending receipts block automatic resubmission after uncertainty.
+  Provider HTTP behavior mock-tested; live requests remain unvalidated.
+
+- Reuse one ComfyUI API workflow across shot nodes with typed literal and text-file
+  bindings; inspect bindable fields without exposing their values or contacting a server.
+- Add trusted packed-scene Blender single-frame PNG rendering and local Piper
+  TTS WAV synthesis from explicit text, model and configuration inputs.
+- Add WAV narration concatenation/resampling and explicit picture-duration
+  MP4 narration muxing independent of picture rendering.
+
+- Add an installed-wheel `demo NEW_DIRECTORY` command with real built-in
+  FFmpeg cold, warm and edited-shot builds, no-overwrite export, HTML final
+  report and JSON phase summaries. No model downloads, commands opt-in or
+  remote requests are required.
+
+- Add read-only pending-job diagnostics with opt-in history/queue queries.
+- Export a portable, locally rendered HTML last-run report.
+- Add advisory-only `retention-plan` for old, verified historical objects and
+  staging directories. Protect current recipe and last-run references; hold
+  all candidates on pending work, unresolved keys or malformed recovery state.
+  No eviction, remote requests or action execution.
+
 ## 0.1.0 (release candidate, unpublished)
 
 - Reject incomplete ComfyUI transfers without committing a partial artifact.

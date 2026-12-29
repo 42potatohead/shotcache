@@ -1,8 +1,8 @@
 """Explicit media adapters and an opt-in local command/ComfyUI interface."""
 from __future__ import annotations
 
-import json
 import http.client
+import json
 import os
 import shutil
 import subprocess
@@ -11,11 +11,14 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import wave
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
-from .model import Node, ShotCacheError, TOKEN, require, strict_json
-from .storage import digest, digest_file
+from .model import TOKEN, Node, ShotCacheError, read_utf8, require, strict_json
+from .remote_tts import synthesize
+from .storage import digest, digest_file, safe_file
+from .workflows import bind_workflow, load_workflow
 
 MAX_JSON = 16 * 1024 * 1024
 MAX_ARTIFACT = 1024 * 1024 * 1024
@@ -23,14 +26,24 @@ MAX_ARTIFACT = 1024 * 1024 * 1024
 
 def executable(node: Node) -> Path | None:
     kind = node.action["type"]
-    tool = "ffmpeg" if kind.startswith("ffmpeg.") else node.action["argv"][0] if kind == "command" else None
+    if kind.startswith("ffmpeg."):
+        tool = "ffmpeg"
+    elif kind == "blender.frame":
+        tool = "blender"
+    elif kind == "piper.tts":
+        tool = "piper"
+    elif kind == "command":
+        tool = node.action["argv"][0]
+    else:
+        tool = None
     if tool is None:
         return None
     # Relative executable paths are ambiguous in the staging working directory.
     if "/" in tool or "\\" in tool:
         require(Path(tool).is_absolute(), f"{node.id}: use an executable on PATH or an absolute path.")
     resolved = shutil.which(tool)
-    require(resolved is not None, f"{node.id}: executable not found: {Path(tool).name}")
+    if resolved is None:
+        raise ShotCacheError(f"{node.id}: executable not found: {Path(tool).name}")
     path = Path(resolved).resolve()
     require(path.suffix.lower() not in {".cmd", ".bat"}, f"{node.id}: batch files are not supported.")
     return path
@@ -49,7 +62,8 @@ def tool_identity(node: Node) -> str | None:
 
 def probe_executable(node: Node) -> Path:
     resolved = shutil.which("ffprobe")
-    require(resolved is not None, f"{node.id}: executable not found: ffprobe")
+    if resolved is None:
+        raise ShotCacheError(f"{node.id}: executable not found: ffprobe")
     path = Path(resolved).resolve()
     require(path.suffix.lower() not in {".cmd", ".bat"}, "ffprobe must be an executable.")
     return path
@@ -142,15 +156,11 @@ def _json(opener, url: str, *, data: bytes | None = None, timeout: float = 30):
 
 def comfy_run(action: dict, input_path: Path, output: Path,
               mark_submission: Callable[[str, str | None], None], *,
-              resume_prompt_id: str | None = None) -> None:
-    try:
-        workflow = strict_json(input_path.read_text(encoding="utf-8"))
-    except UnicodeError as exc:
-        raise ShotCacheError("Workflow is not UTF-8 JSON.") from exc
-    require(isinstance(workflow, dict) and bool(workflow) and all(
-        isinstance(n, dict) and isinstance(n.get("class_type"), str) and isinstance(n.get("inputs"), dict)
-        for n in workflow.values()), "ComfyUI requires an API-format workflow (not an editor export).")
+              resume_prompt_id: str | None = None,
+              binding_inputs: dict[str, Path] | None = None) -> None:
+    workflow = load_workflow(input_path)
     require(action["output_node"] in workflow, "ComfyUI output node is not present in workflow.")
+    workflow = bind_workflow(workflow, action.get("bindings", []), binding_inputs or {})
     base = action["endpoint"].rstrip("/")
     # Numeric loopback origin only, no proxies, no redirects.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
@@ -216,10 +226,28 @@ def comfy_run(action: dict, input_path: Path, output: Path,
         time.sleep(min(.25, remaining()))
 
 
+
+def _verify_pcm_wave(path: Path) -> None:
+    require(0 < path.stat().st_size <= MAX_ARTIFACT, "Piper output is empty or exceeds 1 GiB.")
+    try:
+        with wave.open(str(path), "rb") as stream:
+            frames = stream.getnframes()
+            stride = stream.getnchannels() * stream.getsampwidth()
+            require(frames > 0 and stride > 0 and stream.getframerate() > 0,
+                    "Piper did not produce playable PCM WAV audio.")
+            remaining = frames * stride
+            while remaining > 0:
+                data = stream.readframes(min(65536, (remaining + stride - 1) // stride))
+                require(0 < len(data) <= remaining and len(data) % stride == 0, "Piper produced truncated WAV audio.")
+                remaining -= len(data)
+    except (wave.Error, EOFError) as exc:
+        raise ShotCacheError("Piper did not produce valid PCM WAV audio.") from exc
+
+
 def execute(node: Node, *, stage: Path, inputs: dict[str, Path], deps: dict[str, Path],
             outputs: dict[str, Path], allow_commands: bool, allow_comfyui: bool,
             mark_submission: Callable[[str, str | None], None],
-            resume_prompt_id: str | None = None) -> None:
+            resume_prompt_id: str | None = None, allow_remote_tts: bool = False) -> None:
     action = node.action
     kind = action["type"]
     if kind == "command":
@@ -233,17 +261,79 @@ def execute(node: Node, *, stage: Path, inputs: dict[str, Path], deps: dict[str,
             else:
                 argv.append(token)
         local_process(argv, cwd=stage / "work", timeout=action.get("timeout", 3600))
+    elif kind == "tts.remote":
+        require(allow_remote_tts, "Remote TTS requires --allow-remote-tts (may incur provider charges).")
+        output = next(iter(outputs.values()))
+        synthesize(action, inputs[action["text"]], output, mark_submission)
+        _verify_pcm_wave(safe_file(stage / "artifacts", output.name))
+    elif kind == "piper.tts":
+        require(allow_commands, "Piper voice models require --allow-commands (trusted local models only).")
+        # Explicit local files only; no voice-name lookup or model fetching.
+        text = inputs[action["text"]]
+        require(bool(read_utf8(text, 1024 * 1024, "Narration text").strip()), "Narration text is empty.")
+        model = inputs[action["model"]]
+        config = inputs[action["config"]]
+        config_data = strict_json(read_utf8(config, MAX_JSON, "Piper configuration"))
+        require(isinstance(config_data, dict) and config_data.get("phoneme_type") == "espeak",
+                "Piper integration supports local eSpeak voices; additional phonemizer models are not supported.")
+        output = next(iter(outputs.values()))
+        argv = [str(executable(node)), "--model", str(model), "--config", str(config),
+                "--input-file", str(text), "--output-file", str(output)]
+        if "speaker" in action:
+            argv += ["--speaker", str(action["speaker"])]
+        if "length_scale" in action:
+            argv += ["--length-scale", str(action["length_scale"])]
+        local_process(argv, cwd=stage / "work", timeout=action.get("timeout", 3600))
+        _verify_pcm_wave(safe_file(stage / "artifacts", output.name))
+    elif kind == "blender.frame":
+        require(allow_commands, "Blender scenes require --allow-commands (trusted scene files only).")
+        work = stage / "work"
+        # Render a single declared frame to a staging file. Per-frame nodes can
+        # be cached independently, and require no scripts in the blend file.
+        argv = [str(executable(node)), "--background", "--factory-startup", "--disable-autoexec",
+                str(inputs[action["scene"]]), "--threads", str(action.get("threads", 1)),
+                "--render-output", str(work / "frame_####"), "--render-format", "PNG",
+                "--use-extension", "1", "--render-frame", str(action["frame"])]
+        local_process(argv, cwd=work, timeout=action.get("timeout", 3600))
+        rendered = safe_file(work, f"frame_{action['frame']:04d}.png")
+        with rendered.open("rb") as stream:
+            require(stream.read(8) == b"\x89PNG\r\n\x1a\n", "Blender did not produce a PNG frame.")
+        os.replace(rendered, next(iter(outputs.values())))
     elif kind == "comfyui":
         require(allow_comfyui, "ComfyUI execution requires --allow-comfyui (trusted server/workflows only).")
         comfy_run(action, inputs[action["workflow"]], next(iter(outputs.values())), mark_submission,
-                  resume_prompt_id=resume_prompt_id)
+                  resume_prompt_id=resume_prompt_id, binding_inputs=inputs)
+    elif kind == "ffmpeg.concat-audio":
+        argv = [str(executable(node)), "-nostdin", "-hide_banner", "-loglevel", "error", "-y"]
+        filters = []
+        for i, ref in enumerate(action["clips"]):
+            argv += ["-protocol_whitelist", "file", "-f", "wav", "-i", str(deps[ref])]
+            filters.append(f"[{i}:a:0]aresample={action['sample_rate']},"
+                           f"aformat=sample_fmts=s16:channel_layouts=mono[a{i}]")
+        streams = "".join(f"[a{i}]" for i in range(len(filters)))
+        filters.append(f"{streams}concat=n={len(filters)}:v=0:a=1[out]")
+        argv += ["-filter_complex", ";".join(filters), "-map", "[out]", "-c:a", "pcm_s16le",
+                 "-f", "wav", str(next(iter(outputs.values())))]
+        local_process(argv, cwd=stage / "work", timeout=3600)
+    elif kind == "ffmpeg.narrate":
+        video = action["video"]
+        audio = action["audio"]
+        video_path = inputs[video["input"]] if "input" in video else deps[video["dependency"]]
+        audio_path = inputs[audio["input"]] if "input" in audio else deps[audio["dependency"]]
+        argv = [str(executable(node)), "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+                "-protocol_whitelist", "file", "-f", "mov", "-i", str(video_path),
+                "-protocol_whitelist", "file", "-f", "wav", "-i", str(audio_path),
+                "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
+                "-af", "apad", "-shortest", "-movflags", "+faststart",
+                "-f", "mp4", str(next(iter(outputs.values())))]
+        local_process(argv, cwd=stage / "work", timeout=3600)
     else:
         # Structured adapters only: no user-provided FFmpeg flags or URL inputs.
         argv = [str(executable(node)), "-nostdin", "-hide_banner", "-loglevel", "error", "-y"]
         output = str(next(iter(outputs.values())))
         if kind == "ffmpeg.color":
-            argv += ["-f", "lavfi", "-i", f"color=c=0x{action['color'][1:]}:"
-                     f"s={action['width']}x{action['height']}:r={action['fps']}:d={action['seconds']}",
+            argv += ["-f", "lavfi", "-i", (f"color=c=0x{action['color'][1:]}:"
+                     f"s={action['width']}x{action['height']}:r={action['fps']}:d={action['seconds']}"),
                      "-map", "0:v"]
         elif kind in {"ffmpeg.still", "ffmpeg.normalize"}:
             source = action["source"]

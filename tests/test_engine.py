@@ -187,6 +187,27 @@ class ProjectTest(unittest.TestCase):
             else:
                 self.assertFalse(data["applied"])
 
+    def test_html_report_is_portable_and_escapes_metadata(self):
+        self.execute()
+        # Deliberately inject report contents that could otherwise become markup.
+        file = self.root / ".shotcache/last-run.json"
+        report = json.loads(file.read_text())
+        report["nodes"][0]["reason"] = "<script>alert(1)</script> & Unicode 漢字"
+        report["nodes"][0]["outputs"]["result"] = '"><img src=x onerror=alert(1)>'
+        file.write_text(json.dumps(report, ensure_ascii=True))
+        command = [sys.executable, "-m", "shotcache", "report", "-f", str(self.file), "--html"]
+        result = subprocess.run(command, capture_output=True, encoding="utf-8")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(result.stdout.startswith("<!doctype html>"))
+        self.assertIn("Content-Security-Policy", result.stdout)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt; &amp; Unicode 漢字", result.stdout)
+        self.assertIn("&quot;&gt;&lt;img src=x onerror=alert(1)&gt;", result.stdout)
+        self.assertNotIn("<script>", result.stdout)
+        self.assertNotIn("<img src=", result.stdout)
+        self.assertNotIn("http://", result.stdout)
+        self.assertNotIn("https://", result.stdout)
+        self.assertEqual(json.loads(file.read_text()), report)
+
     def test_content_not_mtime(self):
         first = self.execute()
         os.utime(self.root / "source.txt", None)
