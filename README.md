@@ -278,6 +278,8 @@ alternate manifest with `--protect-manifest` and retain important exported
 media. Cache packs contain verified complete objects, not pending jobs or
 credentials. The destination must be new for packing; unpacking does not
 overwrite existing objects. See [cache budgets and portability](docs/architecture.md#explicit-cache-budget-and-portability).
+See the tested [cache handoff walkthrough](docs/handing-off-a-render-cache.md)
+for transferring and selectively rebuilding a code-driven animation.
 
 ### Turn keyframes and footage into compatible film clips
 
