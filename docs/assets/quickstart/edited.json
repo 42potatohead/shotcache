@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "status": "success",
+  "nodes": [
+    {
+      "node": "orbit01",
+      "status": "HIT",
+      "key": "c4c3689739866170d28dd64c3e15cf5c73a4908df5d4a61937a926c268617632",
+      "fingerprints": {
+        "recipe": "bfb9440687c69722231f415a0d60399107dfa8f2dc31652000473219844adbdd",
+        "inputs": "28f5fda127dd2c23289ae7b82ed3c19535fb483e72e662836d8fcd7f6e2db6e7",
+        "dependencies": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "executable": "44586be0aa6c416679ac0e385bab5a746160cd74180399a88a09addd13dc5614"
+      },
+      "reason": "verified cached outputs",
+      "outputs": {
+        "clip": ".shotcache/objects/c4c3689739866170d28dd64c3e15cf5c73a4908df5d4a61937a926c268617632/artifacts/clip.mp4"
+      },
+      "hashes": {
+        "clip": "5dc43979fe4a49d9a8134433b2bf005802d68cac355b0d7bfe4ce59740076d1e"
+      },
+      "seconds": 0.018134
+    },
+    {
+      "node": "orbit02",
+      "status": "BUILT",
+      "key": "c69f228f9eec8d05d5476cb7dd16a3da171e27aa4ebfcc65015d7d863754a6d5",
+      "fingerprints": {
+        "recipe": "bfb9440687c69722231f415a0d60399107dfa8f2dc31652000473219844adbdd",
+        "inputs": "2431de3eec034aca99221f0ed76233bb3aaa687021ea659d923f4128cba19ce5",
+        "dependencies": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "executable": "44586be0aa6c416679ac0e385bab5a746160cd74180399a88a09addd13dc5614"
+      },
+      "reason": "no committed cache object; inputs changed",
+      "outputs": {
+        "clip": ".shotcache/objects/c69f228f9eec8d05d5476cb7dd16a3da171e27aa4ebfcc65015d7d863754a6d5/artifacts/clip.mp4"
+      },
+      "hashes": {
+        "clip": "2c05bf6f11f3b420a1efb4359ee97d75541545c7edb11a2871a529968dc12fba"
+      },
+      "seconds": 0.449799
+    },
+    {
+      "node": "orbit03",
+      "status": "HIT",
+      "key": "6f66787317bf874699789d051e4a7913e2aba7ad677a81a96becd6e1f7c441d6",
+      "fingerprints": {
+        "recipe": "bfb9440687c69722231f415a0d60399107dfa8f2dc31652000473219844adbdd",
+        "inputs": "f1d19a9782c08ff6831d1230408ac9bdeab6abcb1c1c15d00ab7d92040565248",
+        "dependencies": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "executable": "44586be0aa6c416679ac0e385bab5a746160cd74180399a88a09addd13dc5614"
+      },
+      "reason": "verified cached outputs",
+      "outputs": {
+        "clip": ".shotcache/objects/6f66787317bf874699789d051e4a7913e2aba7ad677a81a96becd6e1f7c441d6/artifacts/clip.mp4"
+      },
+      "hashes": {
+        "clip": "61d13be8f449dd8ae843d868d63f1aab7cf9b83e53e45b339561e8d6fa29197a"
+      },
+      "seconds": 0.028409
+    },
+    {
+      "node": "film",
+      "status": "BUILT",
+      "key": "a7c6c3e1939e66eff166f4f28d6aa3d6755122e48b9b08f8876b89a1cfb0fc11",
+      "fingerprints": {
+        "recipe": "a477f0944059f1ee36552481cb7267c32296c757257dc3742fd3a6ef97c6b77c",
+        "inputs": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "dependencies": "a89066bd6441142cc0c6d61dcb12d8438da7cbf696e188412d3cf9b67caa2e41",
+        "executable": "63bd43b05da6e3fbf949fe75cb5785a76f1daac52b5a070b79619dfcd95b4492"
+      },
+      "reason": "no committed cache object; dependencies changed",
+      "outputs": {
+        "video": ".shotcache/objects/a7c6c3e1939e66eff166f4f28d6aa3d6755122e48b9b08f8876b89a1cfb0fc11/artifacts/film.mp4"
+      },
+      "hashes": {
+        "video": "5234ee068c975191c10265d57412d77af68759dfa60b41cb17dd83120a2e888a"
+      },
+      "seconds": 1.071906
+    }
+  ],
+  "elapsed_seconds": 1.572074,
+  "selected": [
+    "orbit01",
+    "orbit02",
+    "orbit03",
+    "film"
+  ]
+}

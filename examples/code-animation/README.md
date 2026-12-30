@@ -6,6 +6,8 @@ renders three actual silent animations using a small Python renderer, FFmpeg
 and ShotCache alone. No ComfyUI server, AI model, paid API or GPU is needed.
 Replace the renderer with your own code as your project grows.
 
+Prefer a hosted CPU notebook? [Open the runnable walkthrough in Colab](https://colab.research.google.com/github/42potatohead/shotcache/blob/main/examples/notebooks/shotcache-quickstart.ipynb), or [download the notebook](../notebooks/shotcache-quickstart.ipynb). It installs the pinned release in a temporary environment, verifies the example sources, and displays both rendered films and build reports. [Watch the render proof](../../docs/assets/quickstart/cache-proof.mp4) or [download the HTML preview](../../docs/assets/quickstart/preview.html) and open it locally.
+
 ![Recorded build statuses for three code-rendered shots and final assembly](../../docs/assets/code-animation-results.png)
 
 In an installed 0.3.0 test on Linux, all four cold stages built, all four warm stages hit the cache, and changing a single scene built exactly two stages. The output was 72 frames at 320×180 and 12 fps. This tiny procedural render verifies graph behavior, not real-world rendering speed.

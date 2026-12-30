@@ -23,6 +23,39 @@ Use either installation method, not both globally. The npm package embeds the
 verified pure-Python wheel, has no npm dependencies or install scripts, and
 runs it directly in isolated Python. [npm launcher details](packages/npm/README.md).
 
+## See it work
+
+![Actual ShotCache 0.3.0 code-animation build results](docs/assets/code-animation-results.png)
+
+Change one scene, not the entire film. A real three-shot CPU animation
+built all four stages initially, reused all four unchanged stages on the
+next run, and rebuilt only the edited shot and final film after a scene edit.
+No AI models or paid API were required.
+
+[Watch the 16-second render proof](docs/assets/quickstart/cache-proof.mp4) ·
+[Download the interactive HTML preview](docs/assets/quickstart/preview.html) (open locally) ·
+[Try it in Colab](https://colab.research.google.com/github/42potatohead/shotcache/blob/main/examples/notebooks/shotcache-quickstart.ipynb) ·
+[View notebook](examples/notebooks/shotcache-quickstart.ipynb).
+
+The [recorded cold](docs/assets/quickstart/cold.json),
+[warm](docs/assets/quickstart/warm.json) and [edited](docs/assets/quickstart/edited.json)
+reports are from one small CPU run, not a GPU or production speed benchmark.
+Colab requires a CPU notebook session; the walkthrough needs no local setup.
+
+<details>
+<summary>See the original ten-shot demo (11 stages)</summary>
+
+![Three actual ShotCache demo builds: cold, warm, and edited shot](docs/assets/demo.gif)
+
+This nine-second visualization uses reports from a real run of the installed
+0.2.0 wheel. The first build creates 11 artifacts; the warm build reuses all
+11; editing shot 04 rebuilds only that shot and the film, with nine cache hits.
+The timings are from one local synthetic FFmpeg run, not a GPU benchmark.
+
+[Watch the MP4](docs/assets/demo.mp4) · [Static results](docs/assets/demo-still.png) · [Recorded stage results](docs/assets/demo-data.json) · [Run the demo](#try-it-locally)
+
+</details>
+
 ## What's new in 0.3
 
 - **ComfyUI workflow import:** scaffold independent shots from a trusted API export,
@@ -106,17 +139,6 @@ Dependencies and same-key deduplication remain in force. The resource limits
 are scheduling estimates, not OS/driver enforcement or cross-project quotas.
 On failure or Ctrl-C, no further work is scheduled and in-flight work drains
 before the project lock is released. See [resource budgets](docs/architecture.md#declared-resource-budgets).
-
-## See it work
-
-![Three actual ShotCache demo builds: cold, warm, and edited shot](docs/assets/demo.gif)
-
-This nine-second visualization uses reports from a real run of the installed
-0.2.0 wheel. The first build creates 11 artifacts; the warm build reuses all
-11; editing shot 04 rebuilds only that shot and the film, with nine cache hits.
-The timings are from one local synthetic FFmpeg run, not a GPU benchmark.
-
-[Watch the MP4](docs/assets/demo.mp4) · [Static results](docs/assets/demo-still.png) · [Recorded stage results](docs/assets/demo-data.json) · [Run the demo](#try-it-locally)
 
 ## Try it locally
 

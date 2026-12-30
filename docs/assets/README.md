@@ -21,3 +21,15 @@ the recorded results, not estimated timings.
 
 Upload the generated 1280×640 `social-preview.png` under repository Settings →
 Social preview. Committing the file itself does not set sharing metadata.
+
+
+## CPU notebook walkthrough
+
+The original 0.3.0 code-animation walkthrough is in
+[examples/notebooks](../../examples/notebooks/shotcache-quickstart.ipynb).
+The [local HTML preview](quickstart/preview.html) (download and open in a
+browser) includes the two original, silent MP4 outputs and measured results.
+The [16-second proof](quickstart/cache-proof.mp4) is an editorial comparison
+of those outputs; the cold, warm and edited JSON reports are captured from that
+one actual run. The small synthetic CPU workload demonstrates cache invalidation,
+not diffusion inference or a production speed benchmark.
