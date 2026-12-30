@@ -4,6 +4,8 @@
 
 **Build only the media that changed.**
 
+Use ShotCache for video-as-code, procedural animation, local AI workflows and hybrid media projects. It is not tied to ComfyUI or a particular renderer.
+
 ShotCache is a local-first build tool for creative media and AI
 pipelines. Keep your existing generation tools. Define the artifacts they
 produce and how they depend on one another; ShotCache reuses verified outputs
@@ -42,6 +44,7 @@ installable skill](docs/agent-quickstart.md) · [Machine-readable docs index](ll
 
 ## Use it with your production tools
 
+- Keep your own code-driven animation renderer, with one independently cached output per scene. Start with the [video-as-code starter](examples/code-animation/README.md) (no AI models or GPU required).
 - Reuse an existing ComfyUI API export with different prompts and seeds per shot.
 - Render independent frames from trusted packed Blender scenes.
 - Generate and cache local Piper voiceovers or use your own Gemini/ElevenLabs

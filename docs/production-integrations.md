@@ -3,6 +3,10 @@
 Use your own existing assets, trusted local programs, and ComfyUI API exports.
 The engine is sequential by default. Use `--jobs N` for independent nodes. One expensive action is allowed by default; additional slots require explicit scheduling budgets as described in [architecture](architecture.md#declared-resource-budgets). Remote workers and service authentication are separate milestones. No inference benchmark is implied.
 
+## Code-driven animation and arbitrary renderers
+
+The [video-as-code starter](../examples/code-animation/README.md) scaffolds an editable three-shot project with external command nodes and a final FFmpeg assembly. Use the same pattern for your existing Python, Manim, Remotion, Three.js or other renderer: declare every material script, scene, asset, configuration and toolchain pin; write each shot to its staged output. No ComfyUI server is required.
+
 ## Reuse one ComfyUI graph for multiple shots
 
 Export the workflow in **API format** from ComfyUI, not the editor JSON.
