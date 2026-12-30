@@ -54,6 +54,28 @@ installable skill](docs/agent-quickstart.md) · [Machine-readable docs index](ll
 See [production integrations](docs/production-integrations.md) for manifest examples,
 trust boundaries and tested limitations. The GPU smoke uses model-free nodes, not diffusion inference.
 
+## Hand off a render to another collaborator
+
+Send the project sources and a verified cache bundle rather than asking
+someone else to render everything again. The receiver can preview the same
+film, edit a scene, and rebuild only the affected results.
+
+In a real test of the installed 0.3.0 wheel, a fresh checkout using the same
+Python/FFmpeg toolchain imported a three-shot animation cache:
+
+| Build | Rendered or assembled | Reused |
+|---|---:|---:|
+| Original project | 4 | 0 |
+| Receiver after cache import | 0 | 4 |
+| Receiver edits one shot | 2 | 2 |
+
+The two unedited MP4 exports were byte-identical; a deliberately corrupted
+bundle was rejected. Transfer source files separately and use matching
+inputs and runtime identities. This is explicit cache transfer, not
+automatic synchronization or a distributed render farm.
+
+[Try the cache handoff walkthrough](docs/handing-off-a-render-cache.md).
+
 ## Import a ComfyUI workflow
 
 Use `shotcache comfy-import workflow.json new-project --runtime local-v1` to generate a manifest from an existing API workflow. [Import guide](docs/production-integrations.md#import-an-api-workflow).
