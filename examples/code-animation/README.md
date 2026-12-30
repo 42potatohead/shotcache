@@ -6,6 +6,10 @@ renders three actual silent animations using a small Python renderer, FFmpeg
 and ShotCache alone. No ComfyUI server, AI model, paid API or GPU is needed.
 Replace the renderer with your own code as your project grows.
 
+![Recorded build statuses for three code-rendered shots and final assembly](../../docs/assets/code-animation-results.png)
+
+In an installed 0.3.0 test on Linux, all four cold stages built, all four warm stages hit the cache, and changing a single scene built exactly two stages. The output was 72 frames at 320×180 and 12 fps. This tiny procedural render verifies graph behavior, not real-world rendering speed.
+
 Requirements: Python 3.11+, FFmpeg with libx264, FFprobe and ShotCache 0.3.0.
 
 From the repository root:
