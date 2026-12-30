@@ -5,7 +5,7 @@ The engine is sequential by default. Use `--jobs N` for independent nodes. One e
 
 ## Code-driven animation and arbitrary renderers
 
-The [video-as-code starter](../examples/code-animation/README.md) scaffolds an editable three-shot project with external command nodes and a final FFmpeg assembly. Use the same pattern for your existing Python, Manim, Remotion, Three.js or other renderer: declare every material script, scene, asset, configuration and toolchain pin; write each shot to its staged output. No ComfyUI server is required.
+The [video-as-code starter](../examples/code-animation/README.md) scaffolds an editable three-shot project with external command nodes and a final FFmpeg assembly. Use the same pattern for your existing Python, Manim, Remotion, Three.js or other renderer: declare every material script, scene, asset, configuration and toolchain pin; write each shot to its staged output. No ComfyUI server is required. See [adopting an existing pipeline](adopting-existing-pipeline.md) for target-only previews and staged migration.
 
 ## Reuse one ComfyUI graph for multiple shots
 

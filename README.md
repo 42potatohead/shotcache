@@ -44,7 +44,7 @@ installable skill](docs/agent-quickstart.md) · [Machine-readable docs index](ll
 
 ## Use it with your production tools
 
-- Keep your own code-driven animation renderer, with one independently cached output per scene. Start with the [video-as-code starter](examples/code-animation/README.md) (no AI models or GPU required).
+- Keep your own code-driven animation renderer, with one independently cached output per scene. Start with the [video-as-code starter](examples/code-animation/README.md) (no AI models or GPU required). Already have a pipeline? Follow the [one-shot adoption guide](docs/adopting-existing-pipeline.md) to preview and rebuild only the scene you changed.
 - Reuse an existing ComfyUI API export with different prompts and seeds per shot.
 - Render independent frames from trusted packed Blender scenes.
 - Generate and cache local Piper voiceovers or use your own Gemini/ElevenLabs

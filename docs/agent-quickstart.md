@@ -60,7 +60,7 @@ also passed a model-free CUDA ComfyUI recovery and importer smoke test.
 
 ## Adapt a code-driven animation pipeline
 
-Use the [video-as-code starter](../examples/code-animation/README.md) to see how ordinary Python rendering commands, scene settings and FFmpeg composition fit together. On the exact installed 0.3.0 package, the local starter built three shots plus assembly, then reused all four stages; editing one shot rebuilt only that shot and assembly. It needs no AI model or GPU. Replace its renderer with your existing script and declare all material inputs.
+Use the [video-as-code starter](../examples/code-animation/README.md) to see how ordinary Python rendering commands, scene settings and FFmpeg composition fit together. On the exact installed 0.3.0 package, the local starter built three shots plus assembly, then reused all four stages; editing one shot rebuilt only that shot and assembly. It needs no AI model or GPU. Replace its renderer with your existing script and declare all material inputs. Follow the [target-only adoption guide](adopting-existing-pipeline.md) to preview an individual shot before rebuilding assembly.
 
 ## Inspect and import an existing ComfyUI API export
 
