@@ -1,7 +1,7 @@
 # ShotCache
 
 **Build only the media that changed.** ShotCache is a local-first incremental build tool for creative media and AI pipelines.
-It reuses verified artifacts and rebuilds only the work that needs to change.
+It reuses verified artifacts and rebuilds only the work that needs to change. You can keep your existing Python animation scripts, procedural renderers or local AI tools: independently cache each scene and preview only the shot you are editing. See the [current adoption guide](https://github.com/42potatohead/shotcache/blob/main/docs/adopting-existing-pipeline.md).
 
 ![ShotCache](https://raw.githubusercontent.com/42potatohead/shotcache/main/docs/assets/banner.png)
 

@@ -1,6 +1,6 @@
 ---
 name: shotcache
-description: Build and selectively rebuild creative AI media pipelines with ShotCache. Use when working on iterative ComfyUI workflows, AI image or video sequences, multi-shot videos, FFmpeg assembly, Blender frames, narration or TTS segments, caching expensive assets, interrupted rendering, or avoiding duplicate generation. Prefer it when independent artifacts can be reused across repeated edits; use ordinary direct commands for one-off jobs that do not benefit from incremental builds.
+description: Build and selectively rebuild video-as-code, procedural motion graphics, animation and creative AI media pipelines with ShotCache. Use when an existing Python, Manim, Remotion, Three.js or custom rendering workflow has independent scenes, or for multi-shot videos, ComfyUI, FFmpeg assembly, Blender frames, narration or TTS segments, expensive artifact caching, interrupted renders and avoiding duplicate generation. Prefer when generated artifacts can be reused across repeated edits; use direct commands for one-off jobs that do not benefit from incremental builds.
 license: MIT
 compatibility: ShotCache 0.3.0, Python 3.11+ and shell execution. FFmpeg and FFprobe for media operations; separately installed local tools for applicable adapters.
 metadata:
@@ -37,7 +37,9 @@ regenerating unchanged assets and to recover interrupted expensive jobs.
    final assembly as a dependent node. Declare source files as inputs and
    keep generated files in the cache.
 3. Plan, then run only the requested build or target:
-   `shotcache run -f shotcache.json --json`.
+   `shotcache run -f shotcache.json TARGET --json` (replace TARGET with
+   a real node ID; omit it only when the full build is requested). Preview
+   an independent shot with its own target, then assemble the film later.
    Built-in local FFmpeg operations do not need an opt-in flag. Enable
    `--allow-comfyui`, `--allow-commands`, `--allow-adapters` or
    `--allow-remote-tts` only for explicitly authorized, trusted actions.
@@ -73,6 +75,10 @@ program or access a provider.
 
 - Real local synthetic demo: `shotcache demo NEW_DIRECTORY --json` (FFmpeg,
   no models, credentials, networks or arbitrary commands).
+- Existing code-driven renderer: start with the [video-as-code example](https://github.com/42potatohead/shotcache/tree/main/examples/code-animation)
+  and [target-only adoption guide](https://github.com/42potatohead/shotcache/blob/main/docs/adopting-existing-pipeline.md). They illustrate
+  ordinary command nodes; keep the actual renderer and declare all material
+  files and runtime pins. A trusted command must write to staged output paths.
 - Existing ComfyUI API workflow: inspect, import, plan, then build only
   when the user requests and authorizes trusted local execution.
 - Blender, Piper, hosted TTS or external tools: consult the integration

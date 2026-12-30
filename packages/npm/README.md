@@ -1,6 +1,6 @@
 # ShotCache
 
-Local-first incremental builds for creative media workflows. Make a change to a shot, narration segment or workflow and reuse the unaffected cached assets.
+Local-first incremental builds for creative media workflows. Make a change to a shot, narration segment or workflow and reuse the unaffected cached assets. Use it with an existing code-driven animation renderer or creative AI pipeline; it is not limited to ComfyUI. See the [current adoption guide](https://github.com/42potatohead/shotcache/blob/main/docs/adopting-existing-pipeline.md).
 
 This npm distribution launches the **same ShotCache 0.3.0 Python CLI**. It includes the exact published universal Python wheel, verifies its SHA-256, and runs it directly in isolated Python. There are no npm dependencies, install scripts, hidden pip installations or Python environment changes.
 
