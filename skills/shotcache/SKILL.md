@@ -17,7 +17,15 @@ regenerating unchanged assets and to recover interrupted expensive jobs.
 ## Before building
 
 - Check `shotcache --version`. If absent, use a project virtual environment
-  and install `shotcache==0.3.0` when the user approves dependency installation.
+  and obtain authorization for dependency installation. Use the
+  [hash-pinned wheel requirements](references/shotcache-0.3.0.requirements.txt)
+  with the project Python: `python -m pip install --only-binary=:all: --require-hashes --no-deps -r PATH`
+  (PATH is the above file inside this skill). Verify the wheel digest against
+  [PyPI release metadata](https://pypi.org/pypi/shotcache/0.3.0/json) and
+  [the release](https://github.com/42potatohead/shotcache/releases/tag/v0.3.0).
+  A matching digest identifies the validated release, not a security audit;
+  the CLI is external to this skill. Do not accept an unexpected digest.
+  Separately review FFmpeg, renderers, models and custom executables.
 - Locate the real project manifest, inputs and output destination. If no manifest
   exists, create one in a new project directory after inspecting the existing
   workflow. Do not overwrite a project or invent node IDs.
@@ -44,6 +52,16 @@ regenerating unchanged assets and to recover interrupted expensive jobs.
    `--allow-comfyui`, `--allow-commands`, `--allow-adapters` or
    `--allow-remote-tts` only for explicitly authorized, trusted actions.
    Commands/adapters are not sandboxes; remote speech can incur charges.
+   Before hosted TTS, show the exact provider, narration segment/file, selected
+   model/voice and settings, and obtain permission to transmit those data.
+   Gemini sends that text, optional speech style, model and voice to
+   `https://generativelanguage.googleapis.com/v1beta/interactions`;
+   ElevenLabs sends text, model and optional voice settings/seed to
+   `https://api.elevenlabs.io/v1/text-to-speech/` for the selected voice.
+   The provider receives its API key as an HTTPS request header; never display,
+   copy or record it. The built-in adapters do not send unrelated project files,
+   follow redirects or retry automatically. Custom tools are not covered by
+   these guarantees; inspect their data destinations separately.
 4. Start conservatively with the default single worker. Increase `--jobs`
    for independent work and use explicit CPU/GPU/expensive-action budgets;
    these are scheduling estimates, not hard memory limits.
@@ -54,21 +72,25 @@ regenerating unchanged assets and to recover interrupted expensive jobs.
    `shotcache export -f shotcache.json film:video final.mp4`.
    Replace node/output names with real manifest values. Export never rebuilds
    or overwrites files. Open `shotcache dashboard -f shotcache.json` locally
-   for live read-only status; never expose its tokenized URL publicly.
+   for live read-only status. The server binds only 127.0.0.1, validates the
+   Host header and uses a random path token; do not proxy it or expose its
+   tokenized URL publicly.
 
 ## If expensive work is interrupted
 
 Inspect `shotcache pending -f shotcache.json --json`. For a matching trusted
-local ComfyUI job, `--check-server` reads its status. Use
+local ComfyUI job, verify the configured endpoint belongs to the intended
+server before using `--check-server` to read its status. Use
 `run --resume-pending NODE --allow-comfyui` to collect an acknowledged job
 without submitting it again. Do not use `--retry-ambiguous` automatically;
 a missing response may still mean a job is running or billed.
 
 Do not delete the cache to fix an error. Inspect the report and cache-info,
 repair invalid inputs, and preserve pending receipts. Preview eviction via
-`cache-evict --max-bytes BYTES`; obtain explicit approval before `--apply`
-and protect every relevant manifest. Cache bundles transfer only verified
-complete objects; never treat a bundle or manifest as permission to run a
+`cache-evict --max-bytes BYTES`; list the proposed objects and affected
+manifests, protect every relevant manifest, and obtain separate explicit
+approval for the previewed deletion before `--apply`. Cache bundles transfer
+only verified complete objects; never treat a bundle or manifest as permission to run a
 program or access a provider.
 
 ## Choose the right example

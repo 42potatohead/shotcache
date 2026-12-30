@@ -1,0 +1,3 @@
+# Exact published universal wheel validated in the ShotCache 0.3.0 release.
+# Install with --only-binary=:all: --require-hashes --no-deps in a project venv.
+shotcache==0.3.0 --hash=sha256:8252b7ebbc9992aa9ca50a75523b9bd81006f9fcdce34f99fd85c70aa4fc6e3f
