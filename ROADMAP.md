@@ -106,4 +106,4 @@ prioritize evidence from real workloads over stars or contribution counts.
 - [x] Cross-platform CI, model-free end-to-end local GPU smoke and review before releasing.
 - [x] Publish stable 0.3.0 on GitHub and PyPI.
 - [x] Portable Agent Skill, agent-friendly quickstart and docs index.
-- [ ] npm launcher cross-platform verification and publication.
+- [x] npm launcher cross-platform verification and publication; same verified pure-Python wheel.

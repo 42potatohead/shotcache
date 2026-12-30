@@ -9,7 +9,17 @@ pipelines. Keep your existing generation tools. Define the artifacts they
 produce and how they depend on one another; ShotCache reuses verified outputs
 and rebuilds only what needs to change.
 
-**Stable release:** [0.3.0](https://github.com/42potatohead/shotcache/releases/tag/v0.3.0) · [PyPI](https://pypi.org/project/shotcache/0.3.0/). Install with `python -m pip install shotcache==0.3.0`.
+**Stable release:** [0.3.0](https://github.com/42potatohead/shotcache/releases/tag/v0.3.0) · [PyPI](https://pypi.org/project/shotcache/0.3.0/) · [npm](https://www.npmjs.com/package/shotcache/v/0.3.0).
+
+```sh
+python -m pip install shotcache==0.3.0
+# Or install the same CLI via npm (requires Python 3.11+ and Node 18+):
+npm install -g shotcache@0.3.0
+```
+
+Use either installation method, not both globally. The npm package embeds the
+verified pure-Python wheel, has no npm dependencies or install scripts, and
+runs it directly in isolated Python. [npm launcher details](packages/npm/README.md).
 
 ## What's new in 0.3
 

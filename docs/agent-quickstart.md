@@ -47,6 +47,10 @@ shotcache plan -f agent-demo/shotcache.json --json
 shotcache report -f agent-demo/shotcache.json --json
 ```
 
+Alternatively, install via npm with `npm install -g shotcache@0.3.0` or run
+`npx shotcache@0.3.0 --help` (Node 18+ and Python 3.11+ required).
+The launcher uses the same verified Python wheel with no npm dependencies.
+
 Pick a new demo directory. Actual synthetic CPU FFmpeg run: cold 11 built,
 warm 11 hits, single-shot edit 2 built and 9 hits. This is proof of selective
 rebuild, not a diffusion-model performance benchmark. The exact 0.3.0 wheel
